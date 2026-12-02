@@ -20,3 +20,4 @@ old one. The *Status* column is copied from each ADR's own status line.
 | [0004](/docs/adr/0004-adopt-the-fleet-rest-api-guideline) | Adopt the fleet REST API guideline | Accepted. Date: 2026-11-01. |
 | [0005](/docs/adr/0005-every-problem-type-has-a-replay-class) | Every problem type has a replay class | Accepted. Date: 2026-11-21; amended 2026-11-22 (24 h idempotency-key TTL and hourly purge). |
 | [0006](/docs/adr/0006-mcp-surface-for-test-agents) | An MCP surface for test agents | Accepted. Date: 2026-12-02; amends the charter line "No MCP, no A2A" for MCP only (no A2A). |
+| [0007](/docs/adr/0007-delegated-test-tokens-and-two-more-scenarios) | Delegated test tokens with limits, and two more deterministic scenarios | Accepted. Date: 2026-12-02; additive to the customer-payments contract (PS-F1, PS-F2). |

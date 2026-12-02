@@ -12,6 +12,7 @@ import (
 	"github.com/IQVO/payment-provider-simulator/internal/application/idempotency"
 	"github.com/IQVO/payment-provider-simulator/internal/application/views"
 	"github.com/IQVO/payment-provider-simulator/internal/domain/providerauth"
+	"github.com/IQVO/payment-provider-simulator/internal/domain/providertoken"
 )
 
 // ErrNotFound is what a repository returns for a Get that matches nothing
@@ -26,6 +27,19 @@ type AuthorizationRepository interface {
 	Get(ctx context.Context, id providerauth.ID) (*providerauth.Authorization, error)
 	// Save inserts or updates the authorization.
 	Save(ctx context.Context, a *providerauth.Authorization) error
+}
+
+// TokenLimitRepository persists the limits of delegated test tokens (ADR 0007),
+// keyed by the token id (the token string). A token minted without limits has
+// no record.
+type TokenLimitRepository interface {
+	// Get returns the limits recorded for token; found is false for a token
+	// without limits.
+	Get(ctx context.Context, token string) (d providertoken.Delegation, found bool, err error)
+	// PutIfAbsent records d unless the token already has a record, and returns
+	// the record the token ends up with (d itself, or the earlier one): the
+	// first mint of a token fixes its limits, also under concurrent mints.
+	PutIfAbsent(ctx context.Context, d providertoken.Delegation) (stored providertoken.Delegation, err error)
 }
 
 // IdempotencyStore makes every POST idempotent on its Idempotency-Key.

@@ -114,6 +114,9 @@ func TestScenarioOutcomes(t *testing.T) {
 		providertoken.ExpireEarly: providertoken.OutcomeHold,
 		providertoken.Decline:     providertoken.OutcomeDeclined,
 		providertoken.Timeout:     providertoken.OutcomeTimeout,
+
+		providertoken.InsufficientFunds:    providertoken.OutcomeDeclined,
+		providertoken.AuthenticationDenied: providertoken.OutcomeDeclined,
 	}
 	for sc, outcome := range want {
 		if got := sc.Outcome(); got != outcome {
@@ -155,6 +158,37 @@ func TestValidatedSuffixKeepsTheScenario(t *testing.T) {
 			if err != nil || got != sc {
 				t.Errorf("Issue(%s, %q) reads back as %q, %v", sc, suffix, got, err)
 			}
+		}
+	}
+}
+
+// Every declining scenario names its own final decline code; the others have
+// none (the codes customer-payments' ACL maps).
+func TestDeclineCodePerScenario(t *testing.T) {
+	want := map[providertoken.Scenario]string{
+		providertoken.Decline:              "CARD_DECLINED",
+		providertoken.InsufficientFunds:    "INSUFFICIENT_FUNDS",
+		providertoken.AuthenticationDenied: "AUTHENTICATION_DENIED",
+	}
+	for _, sc := range providertoken.All() {
+		if got := sc.DeclineCode(); got != want[sc] {
+			t.Errorf("%s DeclineCode = %q, want %q", sc, got, want[sc])
+		}
+		if (sc.Outcome() == providertoken.OutcomeDeclined) != (want[sc] != "") {
+			t.Errorf("%s: a declining scenario must have a decline code and only it", sc)
+		}
+	}
+}
+
+func TestNewScenariosAreTokensOfTheirOwn(t *testing.T) {
+	for _, tok := range []string{"tok_insufficient-funds", "tok_insufficient-funds_x1", "tok_authentication-denied", "tok_authentication-denied_run-2"} {
+		if _, err := providertoken.ScenarioOf(tok); err != nil {
+			t.Errorf("ScenarioOf(%q) = %v", tok, err)
+		}
+	}
+	for _, tok := range []string{"tok_insufficient-fundsx", "tok_authentication", "tok_insufficient"} {
+		if _, err := providertoken.ScenarioOf(tok); !errors.Is(err, providertoken.ErrUnknownToken) {
+			t.Errorf("ScenarioOf(%q) = %v, want unknown token", tok, err)
 		}
 	}
 }

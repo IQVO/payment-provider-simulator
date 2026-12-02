@@ -28,7 +28,19 @@ info:
     answers 402 CARD_DECLINED. timeout - the authorization answers 504 after a
     short delay (at most 2 s). expire-early - authorizes, the hold lasts 5
     minutes, so re-authorization before expiry is testable; a re-authorized
-    expire-early hold keeps the 5 minute validity. Errors are RFC 9457 problem
+    expire-early hold keeps the 5 minute validity. insufficient-funds - every
+    authorization answers 402 INSUFFICIENT_FUNDS (final, no hold).
+    authentication-denied - every authorization answers 402
+    AUTHENTICATION_DENIED (final, no hold). The decline codes are the
+    extension member code of the one payment-declined problem: CARD_DECLINED,
+    INSUFFICIENT_FUNDS, AUTHENTICATION_DENIED and TOKEN_LIMIT_EXCEEDED.
+    Delegated test token (ADR 0007): POST /tokens may carry optional limits
+    (currency, maxAmountMinor, expiresInSeconds) for an approve or
+    expire-early token; authorize, reauthorize and capture then answer 402
+    payment-declined with code TOKEN_LIMIT_EXCEEDED, final, for a request above
+    the maximum amount, in another currency or after the expiry, and the
+    problem detail names the limit (maxAmountMinor, currency or expiresAt). A
+    token without limits behaves as always. Errors are RFC 9457 problem
     details (application/problem+json) whose type is /problems/<slug>: malformed-request,
     idempotency-key-required, idempotency-key-invalid, resource-not-found (a NUL in the path),
     not-found, payment-declined, validation-failed, not-a-reduction, idempotency-key-reused,
@@ -51,8 +63,14 @@ paths:
       summary: Issue a payment-method token for a test scenario
       description: >-
         IssueToken. The body is optional; it names the scenario (approve, decline,
-        timeout, expire-early; absent or empty means approve). The same Idempotency-Key returns the
-        same token.
+        timeout, expire-early, insufficient-funds, authentication-denied; absent or empty means
+        approve). The same Idempotency-Key returns the same token. The optional limits member
+        mints a delegated test token (ADR 0007): its limits are recorded under the token and
+        enforced by authorize, reauthorize and capture (402 payment-declined, code
+        TOKEN_LIMIT_EXCEEDED). Limits are only valid for approve and expire-early (422
+        validation-failed otherwise, also for an empty limits object, a maxAmountMinor without a
+        currency, or a malformed value). The first mint of a token fixes its limits; the same
+        limits again return the same token with the first expiry.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -68,6 +86,9 @@ paths:
               expireEarly:
                 summary: A token whose holds last five minutes
                 value: {scenario: expire-early}
+              limited:
+                summary: A delegated test token limited to 50.00 BRL for ten minutes
+                value: {scenario: approve, limits: {currency: BRL, maxAmountMinor: 5000, expiresInSeconds: 600}}
       responses:
         '201':
           description: The token.
@@ -97,8 +118,12 @@ paths:
         delay (transient, retry with the same key; the timeout scenario is answered
         before the Idempotency-Key is claimed, so it is never stored or replayed,
         and its body is not validated). A card number or an unrecognised token is
-        a 422 validation-failed. A decline token only checks that amountMinor is
-        positive.
+        a 422 validation-failed. A decline, insufficient-funds or
+        authentication-denied token only checks that amountMinor is positive and
+        answers its own code. A token minted with limits is also checked here, after the
+        scenario: an amount above its maximum, another currency or a token past its expiry is
+        a 402 payment-declined with code TOKEN_LIMIT_EXCEEDED (final, no hold), the detail
+        naming the limit.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -122,7 +147,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '402':
-          description: payment-declined; the code is an extension member (CARD_DECLINED). A stored decline is replayed with the same status.
+          description: payment-declined; the code is an extension member (CARD_DECLINED, INSUFFICIENT_FUNDS, AUTHENTICATION_DENIED or TOKEN_LIMIT_EXCEEDED). A stored decline is replayed with the same status.
           headers:
             Idempotency-Replayed:
               $ref: '#/components/headers/IdempotencyReplayed'
@@ -194,6 +219,9 @@ paths:
         hold (new id, new expiry). The scenario of the token is kept, so an
         expire-early hold is renewed for another five minutes. amountMinor must be
         positive (422); a hold that is not AUTHORIZED is 409 illegal-transition.
+        A hold placed with a token minted with limits is checked first, against the
+        requested amount, the hold's currency and the token's expiry: a breach is 402
+        payment-declined with code TOKEN_LIMIT_EXCEEDED (final) and the old hold is left as it was.
       parameters:
         - $ref: '#/components/parameters/HoldId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -211,6 +239,8 @@ paths:
                 $ref: '#/components/schemas/Hold'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '402':
+          $ref: '#/components/responses/LimitDeclined'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -251,7 +281,10 @@ paths:
       description: >-
         Capture. amountMinor must be positive (422). Partial captures accumulate;
         over-capture, hold-expired and illegal-transition (hold not AUTHORIZED) are
-        409; hold-expired is checked before the amount.
+        409; hold-expired is checked before the amount. A hold placed with a token
+        minted with limits is checked before all of these, against the captured
+        amount, the hold's currency and the token's expiry: a breach is 402
+        payment-declined with code TOKEN_LIMIT_EXCEEDED (final, nothing is captured).
       parameters:
         - $ref: '#/components/parameters/HoldId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -262,6 +295,8 @@ paths:
           $ref: '#/components/responses/Movement'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '402':
+          $ref: '#/components/responses/LimitDeclined'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -394,6 +429,20 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Movement'
+    LimitDeclined:
+      description: >-
+        payment-declined with code TOKEN_LIMIT_EXCEEDED: the token the hold was placed with was
+        minted with limits (ADR 0007) and the request breaks one of them. Final; the detail names
+        the limit (maxAmountMinor, currency or expiresAt). A stored decline is replayed with the
+        same status.
+      headers:
+        Idempotency-Replayed:
+          $ref: '#/components/headers/IdempotencyReplayed'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example: {type: /problems/payment-declined, title: The payment provider declined the authorization, status: 402, detail: 'the payment method token breaks its limit maxAmountMinor: it is limited to 5000 minor units, the request asks for 5001', instance: /authorizations/hold_3fa85f64c1d2/captures, code: TOKEN_LIMIT_EXCEEDED}
     BadRequest:
       description: >-
         malformed-request (unparseable or empty JSON, an unknown member, trailing
@@ -427,7 +476,7 @@ components:
               summary: The Idempotency-Key was first used with a different request
               value: {type: /problems/idempotency-key-reused, title: Idempotency-Key was already used with a different request, status: 409, detail: Idempotency-Key was already used with a different request, instance: /authorizations}
     Unprocessable:
-      description: validation-failed (bad scenario, amount or currency, empty reference, card number or unrecognised payment-method value) or not-a-reduction.
+      description: validation-failed (bad scenario, amount or currency, empty reference, card number or unrecognised payment-method value, or token limits that make no sense) or not-a-reduction.
       content:
         application/problem+json:
           schema:
@@ -457,7 +506,9 @@ components:
           description: Always present; the escaped request path.
         code:
           type: string
-          description: The provider decline code (payment-declined only).
+          description: >-
+            The provider decline code (payment-declined only): CARD_DECLINED,
+            INSUFFICIENT_FUNDS, AUTHENTICATION_DENIED or TOKEN_LIMIT_EXCEEDED.
           example: CARD_DECLINED
     Status:
       type: object
@@ -471,13 +522,54 @@ components:
     Scenario:
       type: string
       description: The deterministic behaviour a token selects.
-      enum: [approve, decline, timeout, expire-early]
+      enum: [approve, decline, timeout, expire-early, insufficient-funds, authentication-denied]
     TokenRequest:
       type: object
       additionalProperties: false
       properties:
         scenario:
           $ref: '#/components/schemas/Scenario'
+        limits:
+          $ref: '#/components/schemas/TokenLimitsRequest'
+    TokenLimitsRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: >-
+        Limits of a delegated test token (ADR 0007), valid for approve and expire-early only. At
+        least one member; maxAmountMinor needs currency.
+      properties:
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 code; the only currency the token may be used in.
+        maxAmountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The largest amount, in minor units, one authorization, reauthorization or capture may ask.
+        expiresInSeconds:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 2678400
+          description: Seconds after the mint during which the token stays usable (at most 31 days).
+    TokenLimits:
+      type: object
+      description: The limits a delegated test token was minted with, as recorded.
+      properties:
+        currency:
+          type: string
+        maxAmountMinor:
+          type: integer
+          format: int64
+        expiresInSeconds:
+          type: integer
+          format: int64
+        expiresAt:
+          type: string
+          format: date-time
+          description: The mint instant plus expiresInSeconds; fixed by the first mint of the token.
     Token:
       type: object
       required: [token, scenario]
@@ -487,6 +579,8 @@ components:
           description: tok_<scenario>_<suffix>.
         scenario:
           $ref: '#/components/schemas/Scenario'
+        limits:
+          $ref: '#/components/schemas/TokenLimits'
     AuthorizeRequest:
       type: object
       additionalProperties: false

@@ -121,7 +121,7 @@ A 4xx decline is final (`402` problem+json with the extension member `code`); 5x
 
 ### Scenario vocabulary
 
-A token names its scenario, so a test always gets the same outcome. `POST /tokens {"scenario":"decline"}` returns `tok_decline_<suffix>`; the bare literals `tok_approve`, `tok_decline`, `tok_timeout` and `tok_expire-early` work too.
+A token names its scenario, so a test always gets the same outcome. `POST /tokens {"scenario":"decline"}` returns `tok_decline_<suffix>`; the bare literals `tok_approve`, `tok_decline`, `tok_timeout`, `tok_expire-early`, `tok_insufficient-funds` and `tok_authentication-denied` work too.
 
 | Scenario | Behaviour |
 | --- | --- |
@@ -129,6 +129,12 @@ A token names its scenario, so a test always gets the same outcome. `POST /token
 | `decline` | every authorization answers `402 payment-declined`, `code: CARD_DECLINED` |
 | `timeout` | the authorization answers `504 provider-timeout` after a short delay (`PROVIDER_TIMEOUT_DELAY`, default 1 s, at most 2 s); no hold is created |
 | `expire-early` | authorizes; the hold lasts 5 minutes, so re-authorization before expiry is testable (a re-authorized hold keeps the scenario) |
+| `insufficient-funds` | every authorization answers `402 payment-declined`, `code: INSUFFICIENT_FUNDS` (final, no hold) |
+| `authentication-denied` | every authorization answers `402 payment-declined`, `code: AUTHENTICATION_DENIED` (final, no hold) |
+
+#### Delegated test tokens with limits
+
+`POST /tokens` (and the MCP tool `mint_test_token`) accept an optional `limits` member for `approve` and `expire-early` tokens: `{"scenario":"approve","limits":{"currency":"BRL","maxAmountMinor":5000,"expiresInSeconds":600}}`. The token string stays `tok_<scenario>_<suffix>`; the limits are stored under it. Authorize, reauthorize and capture then refuse a request above `maxAmountMinor`, in another currency or after the expiry with `402 payment-declined`, `code: TOKEN_LIMIT_EXCEEDED` (final), the problem detail naming the limit. A token without limits behaves as before. The first mint of a token fixes its limits. Details: [ADR 0007](docs/adr/0007-delegated-test-tokens-and-two-more-scenarios.md).
 
 A string that is not a token is `422`; a 13 to 19 digit string is refused as a card number.
 

@@ -32,7 +32,7 @@ func newHarness(t *testing.T) *harness {
 	store := memory.NewStore()
 	clock := memory.NewClock(now)
 	d := usecases.Deps{
-		UoW: memory.NewUnitOfWork(store), Authorizations: memory.NewAuthorizations(store),
+		UoW: memory.NewUnitOfWork(store), Authorizations: memory.NewAuthorizations(store), TokenLimits: memory.NewTokenLimits(store),
 		Idempotency: memory.NewIdempotency(store), Clock: clock, IDs: &memory.IDs{},
 	}
 	// The MCP side gets NO id generator: its only write mints a token that is a

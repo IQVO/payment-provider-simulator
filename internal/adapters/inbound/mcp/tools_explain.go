@@ -58,6 +58,7 @@ type paymentView struct {
 	CreatedAt       time.Time      `json:"createdAt"`
 	ExpiresAt       time.Time      `json:"expiresAt"`
 	SupersededBy    string         `json:"supersededBy,omitempty"`
+	TokenLimits     *limitsView    `json:"tokenLimits,omitempty"`
 	Timeline        []timelineStep `json:"timeline"`
 	Notes           []string       `json:"notes"`
 }
@@ -68,7 +69,7 @@ func (d Deps) registerExplainPayment(server *mcp.Server) {
 		Name: "explain_payment",
 		Description: "Explain one authorization (hold) of the payment provider simulator: its status (AUTHORIZED, CAPTURED, VOIDED or SUPERSEDED), the scenario " +
 			"of its token, what it covers now (heldMinor), what was captured and refunded, the remaining amount that can still be captured and the " +
-			"refundable amount, and the timeline in order: the hold placed, then each capture and refund, and the reauthorization that replaced it, " +
+			"refundable amount, the limits of its delegated test token when it has any (tokenLimits), and the timeline in order: the hold placed, then each capture and refund, and the reauthorization that replaced it, " +
 			"if any. Notes say what the state means. A void and a reduction are not recorded as steps: they show only as a lowered heldMinor and the " +
 			"status. Amounts are minor units. Read-only; an unknown id fails with not-found, a malformed one with validation-failed.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closedWorld},
@@ -125,8 +126,31 @@ func explain(h views.Hold) paymentView {
 	if h.SupersededBy != "" {
 		out.Timeline = append(out.Timeline, timelineStep{Step: len(out.Timeline) + 1, Kind: stepReauthorized, SupersededBy: h.SupersededBy})
 	}
+	out.TokenLimits = limitsOf(h.TokenLimits)
 	out.Notes = notesFor(h, out.RefundableMinor)
+	if h.TokenLimits != nil {
+		out.Notes = append(out.Notes, limitNote(h.TokenLimits))
+	}
 	return out
+}
+
+// limitNote words the limits of the delegated token the hold was placed with:
+// what a capture or reauthorization is checked against, and that a refusal is
+// the final decline TOKEN_LIMIT_EXCEEDED. It states the expiry instant, never
+// a verdict at "now": the read has no clock of its own.
+func limitNote(l *views.TokenLimits) string {
+	var parts []string
+	if l.Currency != "" {
+		parts = append(parts, "currency "+l.Currency)
+	}
+	if l.MaxAmountMinor > 0 {
+		parts = append(parts, fmt.Sprintf("at most %d minor units per request", l.MaxAmountMinor))
+	}
+	if !l.ExpiresAt.IsZero() {
+		parts = append(parts, "usable until "+l.ExpiresAt.Format(time.RFC3339))
+	}
+	return "The token is a delegated test token (" + strings.Join(parts, ", ") +
+		"): a capture or reauthorization outside these limits is refused with the final decline TOKEN_LIMIT_EXCEEDED, whatever the state of the hold; void, reduce and refund are never limited."
 }
 
 // notesFor words the state of a hold: what is left, why nothing is, and what

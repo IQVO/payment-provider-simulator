@@ -32,10 +32,10 @@ const (
 // instructions is what an MCP client is told about this server at initialize.
 const instructions = "Payment Provider Simulator of the retail network: the stand-in for the external payment provider, for developers and test agents. " +
 	"Money never moves and only test tokens exist. A payment-method token tok_<scenario>[_<suffix>] names its scenario, so an authorization with it ends " +
-	"the same way every time. Read the vocabulary with list_scenarios (approve, decline, timeout, expire-early: what each does, the hold validity, the " +
+	"the same way every time. Read the vocabulary with list_scenarios (approve, decline, timeout, expire-early, insufficient-funds, authentication-denied: what each does, the hold validity, the " +
 	"decline code). Explain one authorization with explain_payment (its hold, then each capture and refund in order and the reauthorization that replaced " +
 	"it, with the remaining amount). Mint a token with mint_test_token (L3, a person approves it; needs an idempotencyKey; the token is a pure function of " +
-	"the scenario and the optional suffix). Authorizing, capturing, voiding, reducing, reauthorizing and refunding are REST operations of the simulator " +
+	"the scenario and the optional suffix; optional limits on currency, maximum amount and expiry make it a delegated test token that authorize, reauthorize and capture enforce). Authorizing, capturing, voiding, reducing, reauthorizing and refunding are REST operations of the simulator " +
 	"and are not offered here."
 
 // NewServer builds the MCP server for this bounded context with every tool

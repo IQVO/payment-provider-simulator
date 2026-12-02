@@ -27,7 +27,7 @@ sees a card number, only the tokens it issued itself.
 | Concept | Where | Notes |
 | --- | --- | --- |
 | `ProviderAuthorization` aggregate (the hold) | `internal/domain/providerauth` | States `AUTHORIZED`, `CAPTURED`, `VOIDED`, `SUPERSEDED`. Captures never exceed the remaining hold, refunds never exceed the captured total, no capture at or after `expiresAt`; only an `AUTHORIZED` hold accepts a capture, void, reduce or re-authorization. Captures and refunds are kept as a JSON list of `movements` on the hold row (ADR 0002 A12). |
-| Tokens and the scenario vocabulary | `internal/domain/providertoken` | `tok_<scenario>[_<suffix>]` with scenario `approve`, `decline`, `timeout` or `expire-early`; a 13 to 19 digit string is refused as a card number. |
+| Tokens and the scenario vocabulary | `internal/domain/providertoken` | `tok_<scenario>[_<suffix>]` with scenario `approve`, `decline`, `timeout`, `expire-early`, `insufficient-funds` or `authentication-denied`; a 13 to 19 digit string is refused as a card number. |
 | The Idempotency-Key store | `internal/application/idempotency`, Postgres table | One global key scope ([ADR 0004](/docs/adr/0004-adopt-the-fleet-rest-api-guideline)); a replay returns the stored answer. |
 | The provider contract | `apis/openapi.yaml` | Generated into the [REST reference](/docs/api-reference). |
 
@@ -48,11 +48,24 @@ sees a card number, only the tokens it issued itself.
 | `decline` | every authorization answers `402 payment-declined` with `code: CARD_DECLINED` |
 | `timeout` | the authorization answers `504 provider-timeout` after `PROVIDER_TIMEOUT_DELAY` (default 1 s, at most 2 s); no hold is created |
 | `expire-early` | authorizes; the hold lasts 5 minutes, so re-authorization before expiry is testable (a re-authorized hold keeps the scenario) |
+| `insufficient-funds` | every authorization answers `402 payment-declined` with `code: INSUFFICIENT_FUNDS` (final, no hold) |
+| `authentication-denied` | every authorization answers `402 payment-declined` with `code: AUTHENTICATION_DENIED` (final, no hold) |
 
 `POST /tokens {"scenario":"decline"}` returns `tok_decline_<suffix>`; the bare
-literals `tok_approve`, `tok_decline`, `tok_timeout` and `tok_expire-early` work
-too. A 4xx decline is final; 5xx and 504 are transient and a client retries
+literals `tok_approve`, `tok_decline`, `tok_timeout`, `tok_expire-early`,
+`tok_insufficient-funds` and `tok_authentication-denied` work too. A 4xx decline is final; 5xx and 504 are transient and a client retries
 them with the same `Idempotency-Key`.
+
+### Delegated test tokens
+
+A token of a hold-placing scenario can be minted with limits (`POST /tokens`
+body member `limits`, or the MCP `mint_test_token` argument of the same name):
+`currency`, `maxAmountMinor` and `expiresInSeconds`. The token string is
+unchanged; the limits are stored under it ([ADR 0007](/docs/adr/0007-delegated-test-tokens-and-two-more-scenarios)).
+Authorize, reauthorize and capture refuse a request that breaks them with
+`402 payment-declined`, `code: TOKEN_LIMIT_EXCEEDED`, final, the detail naming
+the limit (`maxAmountMinor`, `currency` or `expiresAt`). Void, reduce and refund
+are never limited.
 
 ## Code layout
 

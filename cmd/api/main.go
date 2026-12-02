@@ -118,7 +118,7 @@ func openPool(ctx context.Context, rt runtimeEnv, logger *slog.Logger) (*pgxpool
 func buildServer(pool *pgxpool.Pool, delay time.Duration, readiness *inboundhttp.Readiness) *inboundhttp.Server {
 	d := usecases.Deps{
 		UoW: postgres.NewUnitOfWork(pool), Authorizations: postgres.NewAuthorizationRepository(pool),
-		Idempotency: postgres.NewIdempotencyStore(pool), Clock: clock.System{}, IDs: ids.Generator{}, TimeoutDelay: delay,
+		TokenLimits: postgres.NewTokenLimitRepository(pool), Idempotency: postgres.NewIdempotencyStore(pool), Clock: clock.System{}, IDs: ids.Generator{}, TimeoutDelay: delay,
 		Refusals: inboundhttp.NewRefusals(),
 	}
 	return &inboundhttp.Server{

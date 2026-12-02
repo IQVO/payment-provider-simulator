@@ -28,7 +28,7 @@ func newRig(t *testing.T, readiness *inbound.Readiness) *rig {
 	s := memory.NewStore()
 	c := memory.NewClock(t0)
 	d := usecases.Deps{
-		UoW: memory.NewUnitOfWork(s), Authorizations: memory.NewAuthorizations(s),
+		UoW: memory.NewUnitOfWork(s), Authorizations: memory.NewAuthorizations(s), TokenLimits: memory.NewTokenLimits(s),
 		Idempotency: memory.NewIdempotency(s), Clock: c, IDs: &memory.IDs{}, TimeoutDelay: 10 * time.Millisecond,
 		Refusals: inbound.NewRefusals(),
 	}

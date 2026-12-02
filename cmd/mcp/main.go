@@ -8,8 +8,9 @@
 // Two pools, on purpose. The L1 tools (list_scenarios, explain_payment) read
 // through a READ-ONLY pool whose sessions default to READ ONLY transactions,
 // so Postgres refuses any write on them. The one L3 tool (mint_test_token)
-// reaches the unit of work and the idempotency store only: no authorization
-// repository, no clock and no ID generator, so it can neither touch a hold
+// reaches the unit of work, the idempotency store and the token-limits
+// repository (ADR 0007) plus the clock that dates a token's expiry: no
+// authorization repository, no ID generator, so it can neither touch a hold
 // nor draw randomness. The binary never starts the idempotency purge (cmd/api
 // owns it), never dials Kafka (the simulator publishes and consumes nothing,
 // ADR 0002 A16) and makes no call to any sibling context.
@@ -41,6 +42,7 @@ import (
 	"time"
 
 	inboundmcp "github.com/IQVO/payment-provider-simulator/internal/adapters/inbound/mcp"
+	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/clock"
 	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/postgres"
 	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/telemetry"
 	"github.com/IQVO/payment-provider-simulator/internal/application/usecases"
@@ -133,10 +135,14 @@ func buildDeps(ctx context.Context, logger *slog.Logger, databaseURL, migrations
 	}
 	logger.Info("postgres adapters configured")
 	// The L1 reads: the authorization repository over the READ-ONLY pool.
-	reads := usecases.Deps{Authorizations: postgres.NewAuthorizationRepository(reader)}
-	// The L3 mint: the unit of work and the idempotency store over the write
-	// pool, nothing else (no authorization repository, clock or ID generator).
-	mint := usecases.Deps{UoW: postgres.NewUnitOfWork(writer), Idempotency: postgres.NewIdempotencyStore(writer)}
+	reads := usecases.Deps{Authorizations: postgres.NewAuthorizationRepository(reader), TokenLimits: postgres.NewTokenLimitRepository(reader)}
+	// The L3 mint: the unit of work, the idempotency store and the token-limits
+	// repository over the write pool, plus the clock that dates a token's
+	// expiry (no authorization repository, no ID generator).
+	mint := usecases.Deps{
+		UoW: postgres.NewUnitOfWork(writer), Idempotency: postgres.NewIdempotencyStore(writer),
+		TokenLimits: postgres.NewTokenLimitRepository(writer), Clock: clock.System{},
+	}
 	return inboundmcp.Deps{
 		GetAuthorization: usecases.GetAuthorization{Deps: reads},
 		IssueToken:       usecases.IssueToken{Deps: mint},

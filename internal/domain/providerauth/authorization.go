@@ -71,6 +71,7 @@ type Authorization struct {
 	createdAt     time.Time
 	supersededBy  ID
 	movements     []Movement
+	limitToken    string
 }
 
 // Authorize places a new hold. Only approve and expire-early tokens reach it:
@@ -108,6 +109,15 @@ func validCurrency(c string) bool {
 	}
 	return true
 }
+
+// BindLimitToken records the id of the delegated token (a token minted with
+// limits, ADR 0007) the hold was placed with, so a later capture or
+// reauthorization finds the limits again. A token without limits is never bound.
+func (a *Authorization) BindLimitToken(token string) { a.limitToken = token }
+
+// LimitToken is the id of the limited token the hold was placed with; empty
+// when the token carried no limits.
+func (a *Authorization) LimitToken() string { return a.limitToken }
 
 // ID returns the hold id.
 func (a *Authorization) ID() ID { return a.id }
