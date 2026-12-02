@@ -21,7 +21,8 @@ for real responses.
 | --- | --- | --- |
 | REST | `apis/openapi.yaml` (OpenAPI 3.0.3, version 1.0.0) | The pages under *REST* are generated from the spec with `npm run gen-api-docs`; do not edit them by hand (`docs-api-drift` fails on a diff). Server named in the spec: `http://localhost:8080`; through Kong in the fleet cluster the base path is `/api/payment-provider-simulator` (port 8000). |
 | Events | `apis/asyncapi.yaml` | Deliberately empty: `channels: {}`, `operations: {}`. The simulator publishes and consumes no events ([ADR 0002](/docs/adr/0002-payment-provider-simulator-assumptions) A16). |
-| MCP, A2A | none | This repository has neither. |
+| MCP | [MCP tools](/docs/mcp/tools) | `cmd/mcp` serves three tools over Streamable HTTP on `:8090` ([ADR 0006](/docs/adr/0006-mcp-surface-for-test-agents)); the REST contract above is unchanged. |
+| A2A | none | This repository has no A2A agent. |
 
 ## Endpoints
 

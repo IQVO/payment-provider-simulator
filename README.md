@@ -35,6 +35,7 @@ Hexagonal / ports & adapters. Dependencies point inward only:
 
 ```
 cmd/api/                     composition root: the provider REST API on real Postgres
+cmd/mcp/                     composition root: the MCP server for test agents (ADR 0006)
 internal/
   domain/                    providerauth, providertoken, shared — pure business logic
   application/
@@ -75,7 +76,7 @@ DATABASE_URL="postgres://user:pass@localhost:5432/payment_provider?sslmode=disab
 
 ### Configuration
 
-`cmd/api` (the only binary):
+`cmd/api`:
 
 | Env var | Default | Meaning |
 |---|---|---|
@@ -89,6 +90,12 @@ DATABASE_URL="postgres://user:pass@localhost:5432/payment_provider?sslmode=disab
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | telemetry default | Collector OTLP/gRPC endpoint; export never blocks |
 | `SERVICE_VERSION` | `dev` | `service.version` |
 | `ENVIRONMENT` | `local` | `deployment.environment.name` |
+
+`cmd/mcp` (the MCP server, [ADR 0006](docs/adr/0006-mcp-surface-for-test-agents.md)): `DATABASE_URL` (**required**), `MIGRATIONS_DATABASE_URL`, `MCP_ADDR` (`:8090`), `LOG_LEVEL`, `OTEL_SERVICE_NAME` (`payment-provider-simulator-mcp`), `OTEL_EXPORTER_OTLP_ENDPOINT`, `SERVICE_VERSION`, `ENVIRONMENT`.
+
+## MCP for test agents
+
+`cmd/mcp` serves three tools over Streamable HTTP (stateless, unauthenticated) on `:8090` at `/mcp`: `list_scenarios` (L1: the scenario vocabulary, read from the domain), `explain_payment` (L1: one authorization, its hold, captures, refunds and remaining amount in order; read through a read-only database pool) and `mint_test_token` (L3: `tok_<scenario>[_<suffix>]` for a scenario and an optional suffix, deterministic, under an `idempotencyKey`). Only tokens travel, never card data. Details: [docs/docs/mcp/tools.md](docs/docs/mcp/tools.md). There is no A2A agent.
 
 ## Observability
 
@@ -127,7 +134,7 @@ A string that is not a token is `422`; a 13 to 19 digit string is refused as a c
 
 ## Helm chart
 
-`charts/payment-provider-simulator` deploys `cmd/api` (Deployment, Service, ConfigMap, optional Secret; Ingress/HPA off by default). Values that matter: `config.httpAddr`, `config.providerTimeoutDelay`, `database.url` (or `existingSecret`; `DATABASE_URL` always comes from a Secret), `otel.enabled` and `environment`. Linted and rendered in CI by the `helm-lint` (`ct lint`) and `chart-tests` jobs.
+`charts/payment-provider-simulator` deploys `cmd/api` (Deployment, Service, ConfigMap, optional Secret; Ingress/HPA off by default) and, with `mcp.enabled` (off by default), `cmd/mcp` (Deployment, Service and, with `mcp.route.enabled`, an HTTPRoute on the Agent Router, not Kong). Values that matter: `config.httpAddr`, `config.providerTimeoutDelay`, `database.url` (or `existingSecret`; `DATABASE_URL` always comes from a Secret), `otel.enabled` and `environment`. Linted and rendered in CI by the `helm-lint` (`ct lint`) and `chart-tests` jobs.
 
 ## Local development / quality gate
 

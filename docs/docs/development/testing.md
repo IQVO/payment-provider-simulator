@@ -41,7 +41,8 @@ on it: each boots its own container
 | `TestPostgresIntegrationTestsUseTestcontainers`, `TestKafkaIntegrationTestsUseTestcontainers` | integration tests start their own containers |
 | `TestCloudEventsOnly`, `TestNoEventEnvelopeToggleOrFlatEnvelope`, `TestEventCatalogueMatchesContract` | the fleet event rules; they hold trivially while nothing is published |
 | `TestKafkaWritersSetRequiredAcks`, `TestKafkaWriterTopicNotSetTwice`, `TestKafkaConsumerGroupNeverHardcodedInline`, `TestReplayConsumersSetCommitInterval`, `TestDeadLetterCallsGuardCancellation`, `TestOutboxRelaysPassAttemptCap` | fleet Kafka and outbox rules, kept so an event added later starts compliant |
-| `TestMCPAdapterDependencyRule`, `TestMCPOptionalToolInputsCarryOmitempty` | the MCP rules; they skip while there is no MCP adapter |
+| `TestMCPAdapterDependencyRule`, `TestMCPOptionalToolInputsCarryOmitempty` | the MCP rules: the adapter depends on application and domain only and nothing depends on it; an optional tool input is published as optional |
+| `TestMCPSurfaceCarriesNoCardData` | no tool, input or output property of the MCP surface is card data (golden registry and adapter structs) |
 
 Most carry a companion `...SensorBites` / `...FailsOnBadFixtures` test proving
 the sensor fails on a bad fixture.

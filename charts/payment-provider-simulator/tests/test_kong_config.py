@@ -5,7 +5,9 @@ ALL Kong configuration -- routes AND plugins -- belongs to the application's Hel
 Terraform. Chart-rendered objects are Helm/ArgoCD reconciled forever; the old Terraform-side objects vanished on a
 cluster rebuild. This test is the sensor for that decision. It fails if:
   * the default values (ci/default-values.yaml) render any Kong object or HTTPRoute (standalone installs must be unaffected),
-  * any enabled HTTPRoute renders WITHOUT the konghq.com/plugins annotation,
+  * any enabled api HTTPRoute renders WITHOUT the konghq.com/plugins annotation,
+  * the MCP route (served by the Agent Router / Envoy Gateway, warehouse-infra ADR 0015) carries ANY konghq.com/*
+    annotation or attaches to the Kong Gateway (warehouse-gateway / kong) instead of agent-router,
   * the annotation names KongPlugins the chart does not render,
   * any auth/authorization plugin is configured (forbidden fleet-wide),
   * the MCP route does not rewrite its prefix to /mcp or the reports route to /reports,
@@ -27,6 +29,7 @@ FORBIDDEN_PLUGINS = {
     "basic-auth", "key-auth", "jwt", "oauth2", "oidc", "acl",
     "hmac-auth", "ldap-auth", "mtls", "session", "request-termination",
 }
+KONG_GATEWAY = ("warehouse-gateway", "kong")
 PLUGINS_ON = [
     "--set", "kongPlugins.cors.enabled=true",
     "--set", "kongPlugins.prometheus.enabled=true",
@@ -56,6 +59,8 @@ def main() -> int:
         failures.append(f"default values render Kong objects {sorted(d['metadata']['name'] for d in kong)}; keep plugin blocks default-off")
     if any(d.get("kind") == "HTTPRoute" for d in default_docs):
         failures.append("default values render an HTTPRoute; routes must be default-off")
+    if any((d.get("metadata", {}).get("labels") or {}).get("app.kubernetes.io/component") == "mcp" for d in default_docs):
+        failures.append("default values render an mcp object; the mcp component must be default-off")
 
     docs = render("all-components-values.yaml", PLUGINS_ON)
     plugins = {d["metadata"]["name"]: d for d in docs if d.get("kind") == "KongPlugin"}
@@ -64,6 +69,23 @@ def main() -> int:
         failures.append("the all-components render has no HTTPRoute at all")
     if not plugins:
         failures.append("the enabled render contains no KongPlugin at all")
+    mcp_routes = [r for r in routes if r["metadata"]["name"].endswith("-mcp")]
+    routes = [r for r in routes if r not in mcp_routes]
+    if not mcp_routes:
+        failures.append("the all-components render has no MCP HTTPRoute: the mcp route is not covered by this contract")
+    for r in mcp_routes:
+        name = r["metadata"]["name"]
+        kong_ann = sorted(k for k in (r.get("metadata", {}).get("annotations") or {}) if k.startswith("konghq.com/"))
+        if kong_ann:
+            failures.append(f"MCP route {name} carries Kong annotations {kong_ann}: MCP is served by the Agent Router, the annotation is inert on Envoy")
+        for ref in r.get("spec", {}).get("parentRefs", []):
+            if (ref.get("name"), ref.get("namespace")) == KONG_GATEWAY:
+                failures.append(f"MCP route {name} attaches to the Kong Gateway {KONG_GATEWAY}: it must attach to agent-router")
+            if ref.get("name") != "agent-router":
+                failures.append(f"MCP route {name} has parentRef {ref.get('name')!r}, expected agent-router")
+        for rule in r.get("spec", {}).get("rules", []):
+            if (rule.get("timeouts") or {}).get("request") != "0s":
+                failures.append(f"MCP route {name} must set timeouts.request 0s (Envoy's 15s default cuts Streamable HTTP/SSE)")
     for r in routes:
         ann = (r.get("metadata", {}).get("annotations") or {}).get("konghq.com/plugins")
         if not ann:
@@ -77,7 +99,7 @@ def main() -> int:
         if p.get("plugin", "") in FORBIDDEN_PLUGINS:
             failures.append(f"KongPlugin {name} is '{p['plugin']}': authentication/authorization plugins are forbidden at the gateway")
 
-    for r in routes:
+    for r in routes + mcp_routes:
         name = r["metadata"]["name"]
         for rule in r.get("spec", {}).get("rules", []):
             for f in rule.get("filters", []):
@@ -107,7 +129,7 @@ def main() -> int:
         for f in failures:
             print(f"  - {f}")
         return 1
-    print(f"PASS: {len(routes)} HTTPRoutes annotated, {len(plugins)} KongPlugins, no auth plugin, defaults are a no-op")
+    print(f"PASS: {len(routes)} api HTTPRoutes annotated, {len(mcp_routes)} MCP route on the Agent Router with no Kong annotation, {len(plugins)} KongPlugins, no auth plugin, defaults are a no-op")
     return 0
 
 

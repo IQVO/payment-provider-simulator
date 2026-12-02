@@ -117,3 +117,56 @@ func TestAuthorizeRefusesCardNumbersAndBadInput(t *testing.T) {
 		t.Fatal("a failed attempt must not burn the key")
 	}
 }
+
+func strp(s string) *string { return &s }
+
+// A caller-chosen suffix (the MCP mint path) is used verbatim and draws NO id:
+// the generator is nil here, so any call to it would panic.
+func TestIssueTokenWithAnExplicitSuffixIsDeterministic(t *testing.T) {
+	r := newRig()
+	r.deps.IDs = nil
+	issue := usecases.IssueToken{Deps: r.deps}
+	for _, tc := range []struct {
+		scenario string
+		suffix   *string
+		want     string
+	}{
+		{"decline", strp("saga-7"), "tok_decline_saga-7"},
+		{"expire-early", strp(""), "tok_expire-early"},
+		{"", strp("x"), "tok_approve_x"},
+	} {
+		key := "k-" + tc.want
+		a, err := issue.Execute(context.Background(), usecases.IssueTokenInput{Key: key, Scenario: tc.scenario, Suffix: tc.suffix})
+		if err != nil || a.Kind != views.KindToken || a.Token != tc.want {
+			t.Fatalf("%q/%q = %+v, %v; want token %s", tc.scenario, *tc.suffix, a, err, tc.want)
+		}
+		again, err := issue.Execute(context.Background(), usecases.IssueTokenInput{Key: key, Scenario: tc.scenario, Suffix: tc.suffix})
+		if err != nil || again != replayOf(a) {
+			t.Fatalf("same key and arguments must replay the answer: %+v vs %+v (%v)", again, a, err)
+		}
+	}
+}
+
+// The suffix is part of the request fingerprint: the same key with another
+// suffix is a different request, and a bad suffix is refused before any claim.
+func TestIssueTokenSuffixIsPartOfTheRequest(t *testing.T) {
+	r := newRig()
+	r.deps.IDs = nil
+	issue := usecases.IssueToken{Deps: r.deps}
+	ctx := context.Background()
+	if _, err := issue.Execute(ctx, usecases.IssueTokenInput{Key: "k", Scenario: "approve", Suffix: strp("a")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := issue.Execute(ctx, usecases.IssueTokenInput{Key: "k", Scenario: "approve", Suffix: strp("b")}); !errors.Is(err, usecases.ErrIdempotencyKeyReused) {
+		t.Fatalf("same key, other suffix err = %v; want key reused", err)
+	}
+	for _, bad := range []string{"UPPER", "4111111111111111", "has space"} {
+		if _, err := issue.Execute(ctx, usecases.IssueTokenInput{Key: "bad-" + bad, Scenario: "approve", Suffix: strp(bad)}); !errors.Is(err, shared.ErrValidation) {
+			t.Fatalf("suffix %q err = %v; want validation", bad, err)
+		}
+	}
+	// A refused suffix claimed nothing: the key is still free for a valid request.
+	if a, err := issue.Execute(ctx, usecases.IssueTokenInput{Key: "bad-UPPER", Scenario: "approve", Suffix: strp("ok")}); err != nil || a.Token != "tok_approve_ok" {
+		t.Fatalf("key of a refused suffix must stay free: %+v, %v", a, err)
+	}
+}
