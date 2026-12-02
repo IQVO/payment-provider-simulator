@@ -11,8 +11,10 @@ customer-payments' anti-corruption layer calls at `PAYMENT_PROVIDER_URL`
 (customer-payments ADR 0002, assumption A12); swapping it for a real PSP must
 change nothing in the storefront. It owns the provider-side
 `ProviderAuthorization` (the hold, with its captures and refunds) and the
-token/scenario vocabulary. It ships ONE binary, `cmd/api` (REST `:8080`). No
-MCP, no A2A, no `web/`; its Docusaurus docs site lives in `docs/`.
+token/scenario vocabulary. It ships two binaries: `cmd/api` (REST `:8080`) and `cmd/mcp` (MCP `:8090` for
+test agents, ADR 0006: `list_scenarios` and `explain_payment` L1, `mint_test_token` L3; it carries no card data,
+`TestMCPSurfaceCarriesNoCardData`). No A2A (a provider stand-in has no agent), no `web/`; its Docusaurus docs
+site lives in `docs/`.
 
 ## Hard rules (each one cost an incident or is fitness-tested)
 
