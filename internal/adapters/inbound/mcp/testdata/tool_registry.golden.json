@@ -1,0 +1,265 @@
+[
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Explain one authorization (hold) of the payment provider simulator: its status (AUTHORIZED, CAPTURED, VOIDED or SUPERSEDED), the scenario of its token, what it covers now (heldMinor), what was captured and refunded, the remaining amount that can still be captured and the refundable amount, and the timeline in order: the hold placed, then each capture and refund, and the reauthorization that replaced it, if any. Notes say what the state means. A void and a reduction are not recorded as steps: they show only as a lowered heldMinor and the status. Amounts are minor units. Read-only; an unknown id fails with not-found, a malformed one with validation-failed.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "authorizationId": {
+          "description": "the hold id the provider returned from an authorization, e.g. hold_3f9a1c2b7d40; a card number is never accepted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "authorizationId"
+      ],
+      "type": "object"
+    },
+    "name": "explain_payment",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "authorizationId": {
+          "type": "string"
+        },
+        "capturedMinor": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "string"
+        },
+        "heldMinor": {
+          "type": "integer"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "reference": {
+          "type": "string"
+        },
+        "refundableMinor": {
+          "type": "integer"
+        },
+        "refundedMinor": {
+          "type": "integer"
+        },
+        "remainingMinor": {
+          "type": "integer"
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "supersededBy": {
+          "type": "string"
+        },
+        "timeline": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "amountMinor": {
+                "type": "integer"
+              },
+              "at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "step": {
+                "type": "integer"
+              },
+              "supersededBy": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "step",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "authorizationId",
+        "status",
+        "scenario",
+        "reference",
+        "currency",
+        "heldMinor",
+        "capturedMinor",
+        "refundedMinor",
+        "remainingMinor",
+        "refundableMinor",
+        "createdAt",
+        "expiresAt",
+        "timeline",
+        "notes"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List the deterministic test scenarios of the payment provider simulator: a payment-method token tok_\u003cscenario\u003e[_\u003csuffix\u003e] names its scenario, so a token always behaves the same way. Per scenario: its outcome (hold, declined or timeout), what it does, an example token, the hold validity in seconds for the scenarios that place a hold and the decline code for the one that declines. Also the token format and the rule a chosen suffix follows. Read-only; takes no arguments.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "list_scenarios",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "scenarios": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "declineCode": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "exampleToken": {
+                "type": "string"
+              },
+              "holdValiditySeconds": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "outcome",
+              "description",
+              "exampleToken"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "suffixRule": {
+          "type": "string"
+        },
+        "tokenFormat": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tokenFormat",
+        "suffixRule",
+        "scenarios"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L3"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Mint a deterministic test payment-method token tok_\u003cscenario\u003e[_\u003csuffix\u003e] for a scenario (approve, decline, timeout or expire-early; see list_scenarios). The token is a pure function of the scenario and the optional suffix, built by the same constructor as POST /tokens, so every authorization with it ends the same way. Only tokens exist here: a card number is never accepted, and a suffix that could carry one is refused. Needs an idempotencyKey: retry with the same key and arguments to get the same token (replayed=true), the same key with other arguments is refused with idempotency-key-reused. An unknown scenario fails with validation-failed. L3: a person approves the call.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": {
+          "description": "1-128 printable ASCII characters; send a fresh key for a new request and the SAME key when retrying the same request: a retry returns the first answer, the same key with other arguments is refused",
+          "type": "string"
+        },
+        "scenario": {
+          "description": "the scenario the token selects: approve, decline, timeout or expire-early (see list_scenarios)",
+          "type": "string"
+        },
+        "suffix": {
+          "description": "optional tail that makes the token your own, e.g. saga-7 gives tok_decline_saga-7; omitted means the bare tok_\u003cscenario\u003e; a-z, 0-9 and '-' only, at most 32 characters and 12 digits",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario",
+        "idempotencyKey"
+      ],
+      "type": "object"
+    },
+    "name": "mint_test_token",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "type": "string"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "suffix": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "token",
+        "scenario",
+        "outcome",
+        "replayed"
+      ],
+      "type": "object"
+    }
+  }
+]

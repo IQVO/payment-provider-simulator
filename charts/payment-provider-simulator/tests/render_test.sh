@@ -118,7 +118,8 @@ if grep -qiE 'in-memory|silently runs|permissive' <<<"$render_all"$'\n'"$(cat "$
   fail "the render or NOTES.txt mentions an in-memory / permissive mode"
 fi
 
-# Only the api component exists: one Deployment, one Service, no MCP or frontend.
+# The default render is the api alone: one Deployment, one Service. The mcp component
+# is OFF by default (asserted below) and there is no frontend, projector or reports.
 for stray in mcp frontend projector reports analytics; do
   if grep -qE "app.kubernetes.io/component: .*$stray" <<<"$render_all"; then fail "the chart must not render a $stray component"; fi
 done
@@ -155,11 +156,46 @@ helm template "$release" "$chart_dir" "${base[@]}" --set config.shutdownDrainDel
 expect_refusal "a drain delay the chart cannot size" "config.shutdownDrainDelay" "${base[@]}" --set config.shutdownDrainDelay=soon
 expect_refusal "an http address off the container port" "config.httpAddr" "${base[@]}" --set config.httpAddr=:9090
 
+# --- optional component: the MCP server (ADR 0006), OFF by default ----------------
+mcp_dep="$(helm template "$release" "$chart_dir" "${base[@]}" --set mcp.enabled=true --show-only templates/mcp-deployment.yaml)"
+grep -q 'app.kubernetes.io/component: mcp' <<<"$mcp_dep" || fail "the mcp Deployment was not rendered with mcp.enabled=true"
+grep -q 'command: \["/app/mcp"\]' <<<"$mcp_dep" || fail "the mcp Deployment must run /app/mcp"
+if grep -q 'configMapRef:' <<<"$mcp_dep"; then fail "the mcp Deployment must not mount the api ConfigMap"; fi
+if grep -Eq 'name: (KAFKA_BROKERS|[A-Z_]+_CONSUMER_GROUP|PROVIDER_TIMEOUT_DELAY|SHUTDOWN_DRAIN_DELAY|HTTP_ADDR)$' <<<"$mcp_dep"; then
+  fail "the mcp Deployment must not get Kafka, consumer-group or cmd/api-only env"
+fi
+# Chart vs binary: every env var cmd/mcp reads is rendered, and nothing else is.
+mcp_vars=($(grep -ohE '(Getenv|getenv|env)\("[A-Z][A-Z0-9_]*"' "$repo_dir"/cmd/mcp/main.go "$repo_dir"/cmd/mcp/telemetry.go \
+  | sed -E 's/.*\("//; s/"$//' | sort -u))
+(( ${#mcp_vars[@]} >= 6 )) || fail "found only ${#mcp_vars[@]} env names in cmd/mcp; the scan is looking in the wrong place"
+mcp_known=" ${mcp_vars[*]} "
+for var in "${mcp_vars[@]}"; do
+  grep -q "name: $var\$" <<<"$mcp_dep" || fail "the mcp Deployment does not render $var, which cmd/mcp reads"
+done
+while read -r name; do
+  [[ "$mcp_known" == *" $name "* ]] || fail "the mcp Deployment renders $name, which cmd/mcp does not read"
+done < <(grep -oE '^ +- name: [A-Z][A-Z0-9_]+$' <<<"$mcp_dep" | awk '{print $3}' | sort -u)
+grep -A4 'name: DATABASE_URL$' <<<"$mcp_dep" | grep -q 'secretKeyRef:' || fail "the mcp DATABASE_URL must come from a Secret"
+grep -q 'path: /healthz' <<<"$mcp_dep" || fail "the mcp probes must use /healthz"
+mcp_svc="$(helm template "$release" "$chart_dir" "${base[@]}" --set mcp.enabled=true --show-only templates/mcp-service.yaml)"
+grep -q 'type: ClusterIP' <<<"$mcp_svc" || fail "the mcp Service must stay ClusterIP"
+grep -q 'app.kubernetes.io/component: mcp$' <<<"$mcp_svc" || fail "the mcp Service must select the mcp component only"
+# The route is a second switch, and its parentRefs come from the platform anchor, never from gatewayApi.
+no_route="$(helm template "$release" "$chart_dir" "${base[@]}" --set mcp.enabled=true)"
+if grep -q '^kind: HTTPRoute' <<<"$no_route"; then fail "the mcp route must be off until mcp.route.enabled"; fi
+mcp_route="$(helm template "$release" "$chart_dir" "${base[@]}" --set mcp.enabled=true --set mcp.route.enabled=true \
+  --set mcp.route.parentRefs[0].name=agent-router --set mcp.route.parentRefs[0].namespace=envoy-gateway-system \
+  --set gatewayApi.parentRefs[0].name=warehouse-gateway --set gatewayApi.parentRefs[0].namespace=kong --show-only templates/mcp-route.yaml)"
+grep -q 'name: agent-router' <<<"$mcp_route" || fail "the mcp route must attach to mcp.route.parentRefs (agent-router)"
+if grep -qE 'warehouse-gateway|konghq.com' <<<"$mcp_route"; then fail "the mcp route must not touch Kong (no warehouse-gateway parentRef, no konghq.com annotation)"; fi
+grep -q 'replacePrefixMatch: /mcp' <<<"$mcp_route" || fail "the mcp route must rewrite its prefix to /mcp"
+
 # The full render (ct lint's all-components values file) carries every optional
-# template together, still exactly one Deployment and one Service.
+# template together: the api and the mcp component, one Deployment and one Service each.
 together="$(helm template "$release" "$chart_dir" -f "$chart_dir/ci/all-components-values.yaml")"
 grep -q 'app.kubernetes.io/component: api$' <<<"$together" || fail "the full render lacks the api component"
-[[ "$(grep -c '^kind: Deployment' <<<"$together")" == 1 ]] || fail "the full render must carry exactly the api Deployment"
-[[ "$(grep -c '^kind: Service$' <<<"$together")" == 1 ]] || fail "the full render must carry exactly the api Service"
+grep -q 'app.kubernetes.io/component: mcp$' <<<"$together" || fail "the full render lacks the mcp component"
+[[ "$(grep -c '^kind: Deployment' <<<"$together")" == 2 ]] || fail "the full render must carry exactly the api and mcp Deployments"
+[[ "$(grep -c '^kind: Service$' <<<"$together")" == 2 ]] || fail "the full render must carry exactly the api and mcp Services"
 
 echo "PASS: payment-provider-simulator chart render assertions"

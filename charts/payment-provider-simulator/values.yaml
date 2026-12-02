@@ -186,3 +186,44 @@ kongPlugins:
   opentelemetry:
     enabled: false
     tracesEndpoint: "http://otel-collector.observability.svc.cluster.local:4318/v1/traces"
+
+# The MCP server for developers and test agents (ADR 0006): cmd/mcp serving
+# list_scenarios, explain_payment (L1) and mint_test_token (L3) over Streamable
+# HTTP. OFF by default (a default render is the api alone); warehouse-infra turns
+# it on. It needs the database only (the one cmd/api owns): no Kafka, no ConfigMap.
+# MCP is unauthenticated (fleet-wide revert).
+mcp:
+  enabled: false
+  replicaCount: 1
+  httpAddr: ":8090"                  # MCP_ADDR (its port must equal mcp.service.targetPort)
+  service:
+    type: ClusterIP
+    port: 8090
+    targetPort: 8090
+  # Gateway exposure through the AGENT ROUTER (Envoy Gateway), not Kong:
+  # /api/mcp/payment-provider-simulator -> Service :8090, prefix rewritten to /mcp.
+  # The parentRefs come from the platform anchor (warehouse-infra
+  # helm-values/_platform.yaml, `mcp.route.parentRefs` -> agent-router in
+  # envoy-gateway-system); the blank entry here is a placeholder, never a fallback to
+  # gatewayApi.parentRefs. No konghq.com annotation is ever rendered on this route.
+  route:
+    enabled: false
+    path: "/api/mcp/payment-provider-simulator"
+    # Route timeout (HTTPRoute rule timeouts.request). "0s" disables it: Envoy's 15s
+    # default would cut MCP Streamable HTTP responses that stream over SSE.
+    timeouts:
+      request: "0s"
+    parentRefs:
+      - name: ""
+        namespace: ""
+        sectionName: "http"
+  # Extra env of the mcp container; may not set a chart-owned variable, a *_MODE or a
+  # *_CONSUMER_GROUP.
+  extraEnv: []
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi

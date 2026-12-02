@@ -179,3 +179,43 @@ Empty string (annotation omitted) when none are enabled.
 {{- end -}}
 {{- join "," $names -}}
 {{- end -}}
+
+{{/*
+The mcp component's fullname (<release>-payment-provider-simulator-mcp): its
+Deployment, Service and HTTPRoute. The Service pins app.kubernetes.io/component:
+mcp so it selects the mcp pods only (tests/test_service_selectors.py).
+*/}}
+{{- define "payment-provider-simulator.mcpFullname" -}}
+{{- include "payment-provider-simulator.fullname" . }}-mcp
+{{- end }}
+
+{{/*
+Every render-time requirement of the mcp component, included by its Deployment
+(so it applies only while mcp.enabled): the grace period must exceed the
+preStop sleep (10s) + the HTTP drain (10s), mcp.httpAddr's port
+is the container port, and mcp.extraEnv may not bring back a *_MODE or
+*_CONSUMER_GROUP variable (there is none: Postgres is the only runtime and
+nothing is consumed) nor a variable the chart renders itself.
+*/}}
+{{- define "payment-provider-simulator.requireMcp" -}}
+{{- if le (int .Values.terminationGracePeriodSeconds) 20 -}}
+{{- fail (printf "terminationGracePeriodSeconds is %v - with mcp.enabled it must exceed 20 (preStop sleep 10s + HTTP drain 10s): a shorter period SIGKILLs an in-flight MCP call mid-drain." .Values.terminationGracePeriodSeconds) -}}
+{{- end -}}
+{{- $port := trimPrefix ":" (regexFind ":[0-9]+$" (toString .Values.mcp.httpAddr)) -}}
+{{- if ne $port (toString .Values.mcp.service.targetPort) -}}
+{{- fail (printf "mcp.httpAddr is %q but mcp.service.targetPort is %v: the container port, the probes and the Service must agree." .Values.mcp.httpAddr .Values.mcp.service.targetPort) -}}
+{{- end -}}
+{{- $owned := list "MCP_ADDR" "LOG_LEVEL" "DATABASE_URL" "MIGRATIONS_DATABASE_URL" "OTEL_EXPORTER_OTLP_ENDPOINT" "OTEL_SERVICE_NAME" "SERVICE_VERSION" "ENVIRONMENT" -}}
+{{- range .Values.mcp.extraEnv -}}
+{{- $name := toString .name -}}
+{{- if hasSuffix "_MODE" $name -}}
+{{- fail (printf "mcp.extraEnv sets %s: *_MODE variables do not exist here - payment-provider-simulator runs on real Postgres only." $name) -}}
+{{- end -}}
+{{- if hasSuffix "_CONSUMER_GROUP" $name -}}
+{{- fail (printf "mcp.extraEnv sets %s: the simulator runs no consumer (ADR 0002 A16), so there is no group id to set." $name) -}}
+{{- end -}}
+{{- if has $name $owned -}}
+{{- fail (printf "mcp.extraEnv sets %s, which the chart renders from its own values: use that value instead." $name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
