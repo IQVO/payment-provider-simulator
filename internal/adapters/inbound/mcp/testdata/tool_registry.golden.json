@@ -8,7 +8,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Explain one authorization (hold) of the payment provider simulator: its status (AUTHORIZED, CAPTURED, VOIDED or SUPERSEDED), the scenario of its token, what it covers now (heldMinor), what was captured and refunded, the remaining amount that can still be captured and the refundable amount, and the timeline in order: the hold placed, then each capture and refund, and the reauthorization that replaced it, if any. Notes say what the state means. A void and a reduction are not recorded as steps: they show only as a lowered heldMinor and the status. Amounts are minor units. Read-only; an unknown id fails with not-found, a malformed one with validation-failed.",
+    "description": "Explain one authorization (hold) of the payment provider simulator: its status (AUTHORIZED, CAPTURED, VOIDED or SUPERSEDED), the scenario of its token, what it covers now (heldMinor), what was captured and refunded, the remaining amount that can still be captured and the refundable amount, the limits of its delegated test token when it has any (tokenLimits), and the timeline in order: the hold placed, then each capture and refund, and the reauthorization that replaced it, if any. Notes say what the state means. A void and a reduction are not recorded as steps: they show only as a lowered heldMinor and the status. Amounts are minor units. Read-only; an unknown id fails with not-found, a malformed one with validation-failed.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -107,6 +107,30 @@
             "null",
             "array"
           ]
+        },
+        "tokenLimits": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "type": "string"
+            },
+            "expiresAt": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "expiresInSeconds": {
+              "type": "integer"
+            },
+            "maxAmountMinor": {
+              "type": "integer"
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
         }
       },
       "required": [
@@ -137,7 +161,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "List the deterministic test scenarios of the payment provider simulator: a payment-method token tok_\u003cscenario\u003e[_\u003csuffix\u003e] names its scenario, so a token always behaves the same way. Per scenario: its outcome (hold, declined or timeout), what it does, an example token, the hold validity in seconds for the scenarios that place a hold and the decline code for the one that declines. Also the token format and the rule a chosen suffix follows. Read-only; takes no arguments.",
+    "description": "List the deterministic test scenarios of the payment provider simulator: a payment-method token tok_\u003cscenario\u003e[_\u003csuffix\u003e] names its scenario, so a token always behaves the same way. Per scenario: its outcome (hold, declined or timeout), what it does, an example token, the hold validity in seconds for the scenarios that place a hold and the decline code for the scenarios that decline. Also the token format and the rule a chosen suffix follows. Read-only; takes no arguments.",
     "inputSchema": {
       "additionalProperties": false,
       "type": "object"
@@ -210,7 +234,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Mint a deterministic test payment-method token tok_\u003cscenario\u003e[_\u003csuffix\u003e] for a scenario (approve, decline, timeout or expire-early; see list_scenarios). The token is a pure function of the scenario and the optional suffix, built by the same constructor as POST /tokens, so every authorization with it ends the same way. Only tokens exist here: a card number is never accepted, and a suffix that could carry one is refused. Needs an idempotencyKey: retry with the same key and arguments to get the same token (replayed=true), the same key with other arguments is refused with idempotency-key-reused. An unknown scenario fails with validation-failed. L3: a person approves the call.",
+    "description": "Mint a deterministic test payment-method token tok_\u003cscenario\u003e[_\u003csuffix\u003e] for a scenario (approve, decline, timeout, expire-early, insufficient-funds or authentication-denied; see list_scenarios). The token is a pure function of the scenario and the optional suffix, built by the same constructor as POST /tokens, so every authorization with it ends the same way. Optional limits (currency, maxAmountMinor, expiresInSeconds) make it a delegated test token: they are recorded under the token, so authorize, reauthorize and capture refuse a request above the maximum, in another currency or after the expiry with the final decline TOKEN_LIMIT_EXCEEDED naming the limit; the first mint of a token fixes its limits and minting it again with other limits is refused with validation-failed. Only tokens exist here: a card number is never accepted, and a suffix that could carry one is refused. Needs an idempotencyKey: retry with the same key and arguments to get the same token (replayed=true), the same key with other arguments is refused with idempotency-key-reused. An unknown scenario fails with validation-failed. L3: a person approves the call.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -218,8 +242,30 @@
           "description": "1-128 printable ASCII characters; send a fresh key for a new request and the SAME key when retrying the same request: a retry returns the first answer, the same key with other arguments is refused",
           "type": "string"
         },
+        "limits": {
+          "additionalProperties": false,
+          "description": "optional limits that make this a delegated test token (like a Stripe shared payment token): authorize, reauthorize and capture refuse what breaks them with the final decline TOKEN_LIMIT_EXCEEDED. Only for the scenarios that place a hold (approve, expire-early). Omitted means no limits, today's token",
+          "properties": {
+            "currency": {
+              "description": "optional ISO 4217 code, three upper-case letters, e.g. BRL: the only currency the token may be used in",
+              "type": "string"
+            },
+            "expiresInSeconds": {
+              "description": "optional integer, 1 to 2678400 (31 days): how long after the mint the token stays usable",
+              "type": "integer"
+            },
+            "maxAmountMinor": {
+              "description": "optional integer, in minor units (5000 is 50.00): the largest amount one authorization, reauthorization or capture may ask; needs currency",
+              "type": "integer"
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
         "scenario": {
-          "description": "the scenario the token selects: approve, decline, timeout or expire-early (see list_scenarios)",
+          "description": "the scenario the token selects (see list_scenarios): approve, decline, timeout, expire-early, insufficient-funds or authentication-denied",
           "type": "string"
         },
         "suffix": {
@@ -237,6 +283,30 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "limits": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "type": "string"
+            },
+            "expiresAt": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "expiresInSeconds": {
+              "type": "integer"
+            },
+            "maxAmountMinor": {
+              "type": "integer"
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
         "outcome": {
           "type": "string"
         },

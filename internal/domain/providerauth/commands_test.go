@@ -128,3 +128,23 @@ func TestSnapshotRestoreRoundTrip(t *testing.T) {
 		t.Fatal("Restore must copy the movements")
 	}
 }
+
+// The id of the limited token travels with the hold: through a snapshot, and
+// to the hold that replaces it by reauthorization (ADR 0007).
+func TestLimitTokenTravelsWithTheHold(t *testing.T) {
+	a := hold(t, 1000)
+	if a.LimitToken() != "" {
+		t.Fatalf("a fresh hold has limit token %q", a.LimitToken())
+	}
+	a.BindLimitToken("tok_approve_lim")
+	if got := providerauth.Restore(a.Snapshot()).LimitToken(); got != "tok_approve_lim" {
+		t.Fatalf("restored limit token = %q", got)
+	}
+	next, err := a.Reauthorize("hold_2", 500, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.LimitToken() != "tok_approve_lim" {
+		t.Fatalf("reauthorized hold limit token = %q, want the old hold's", next.LimitToken())
+	}
+}

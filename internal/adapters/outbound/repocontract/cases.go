@@ -175,3 +175,85 @@ func concurrentClaims(ctx context.Context, t *testing.T, ad Adapters) {
 		t.Fatalf("effect ran %d times, want 1", effects.Load())
 	}
 }
+
+func delegation(t *testing.T, token string, l providertoken.Limits) providertoken.Delegation {
+	t.Helper()
+	d, err := providertoken.NewDelegation(token, l, T0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// A hold keeps the id of the limited token it was placed with, through a save
+// and a get, and a hold without one keeps none.
+func limitTokenRoundTrip(ctx context.Context, t *testing.T, ad Adapters) {
+	limited := fixture(t, "hold_limited")
+	limited.BindLimitToken("tok_approve_lim")
+	plain := fixture(t, "hold_plain")
+	for _, a := range []*providerauth.Authorization{limited, plain} {
+		if err := ad.Authorizations.Save(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, want := range map[providerauth.ID]string{"hold_limited": "tok_approve_lim", "hold_plain": ""} {
+		got, err := ad.Authorizations.Get(ctx, id)
+		if err != nil || got.LimitToken() != want {
+			t.Fatalf("%s limit token = %q, %v; want %q", id, got.LimitToken(), err, want)
+		}
+	}
+}
+
+func tokenLimitsRoundTrip(ctx context.Context, t *testing.T, ad Adapters) {
+	if _, found, err := ad.TokenLimits.Get(ctx, "tok_approve_none"); err != nil || found {
+		t.Fatalf("a token without limits: found %v, %v", found, err)
+	}
+	for token, l := range map[string]providertoken.Limits{
+		"tok_approve_all":      {Currency: "BRL", MaxAmountMinor: 5000, ExpiresInSeconds: 600},
+		"tok_approve_ccy":      {Currency: "EUR"},
+		"tok_expire-early_ttl": {ExpiresInSeconds: 60},
+	} {
+		want := delegation(t, token, l)
+		stored, err := ad.TokenLimits.PutIfAbsent(ctx, want)
+		if err != nil || stored != want {
+			t.Fatalf("%s: PutIfAbsent = %+v, %v; want %+v", token, stored, err, want)
+		}
+		got, found, err := ad.TokenLimits.Get(ctx, token)
+		if err != nil || !found || got.Token != want.Token || got.Limits != want.Limits || !got.MintedAt.Equal(want.MintedAt) || !got.ExpiresAt.Equal(want.ExpiresAt) {
+			t.Fatalf("%s: Get = %+v, %v, %v; want %+v", token, got, found, err, want)
+		}
+	}
+}
+
+// The first put of a token fixes its limits; a later put returns the record
+// that is there and changes nothing.
+func tokenLimitsFirstPutWins(ctx context.Context, t *testing.T, ad Adapters) {
+	first := delegation(t, "tok_approve_w", providertoken.Limits{Currency: "EUR", MaxAmountMinor: 100})
+	if _, err := ad.TokenLimits.PutIfAbsent(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	second := delegation(t, "tok_approve_w", providertoken.Limits{Currency: "BRL", MaxAmountMinor: 999})
+	got, err := ad.TokenLimits.PutIfAbsent(ctx, second)
+	if err != nil || got.Limits != first.Limits {
+		t.Fatalf("second put = %+v, %v; want the first record %+v", got, err, first)
+	}
+	if again, _, _ := ad.TokenLimits.Get(ctx, "tok_approve_w"); again.Limits != first.Limits {
+		t.Fatalf("stored = %+v, want the first limits", again)
+	}
+}
+
+func tokenLimitsRollBack(ctx context.Context, t *testing.T, ad Adapters) {
+	boom := errors.New("boom")
+	err := ad.UoW.Do(ctx, func(ctx context.Context) error {
+		if _, err := ad.TokenLimits.PutIfAbsent(ctx, delegation(t, "tok_approve_rb", providertoken.Limits{Currency: "EUR"})); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("unit err = %v", err)
+	}
+	if _, found, _ := ad.TokenLimits.Get(ctx, "tok_approve_rb"); found {
+		t.Fatal("the limits survived a rolled back unit")
+	}
+}

@@ -47,7 +47,7 @@ func checkScenarioEntry(t *testing.T, sc providertoken.Scenario, got map[string]
 	if want := sc.Outcome() == providertoken.OutcomeHold; hasValidity != want {
 		t.Errorf("%s: holdValiditySeconds present = %v, want %v", sc, hasValidity, want)
 	}
-	if code, has := got["declineCode"]; has != (sc == providertoken.Decline) || (has && code != providertoken.DeclineCode) {
+	if code, has := got["declineCode"]; has != (sc.Outcome() == providertoken.OutcomeDeclined) || (has && code != sc.DeclineCode()) {
 		t.Errorf("%s: declineCode = %v", sc, code)
 	}
 }

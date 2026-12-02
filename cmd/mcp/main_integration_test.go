@@ -14,6 +14,7 @@ import (
 	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/ids"
 	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/postgres"
 	"github.com/IQVO/payment-provider-simulator/internal/application/usecases"
+	"github.com/IQVO/payment-provider-simulator/internal/application/views"
 	"github.com/IQVO/payment-provider-simulator/internal/testing/pgtest"
 )
 
@@ -47,7 +48,7 @@ func TestMCPAgainstPostgres_ReadsWhatTheAPIWroteAndOnlyMintWrites(t *testing.T) 
 
 	// Seed through the REST use cases (cmd/api's wiring).
 	d := usecases.Deps{
-		UoW: postgres.NewUnitOfWork(pool), Authorizations: postgres.NewAuthorizationRepository(pool),
+		UoW: postgres.NewUnitOfWork(pool), Authorizations: postgres.NewAuthorizationRepository(pool), TokenLimits: postgres.NewTokenLimitRepository(pool),
 		Idempotency: postgres.NewIdempotencyStore(pool), Clock: clock.System{}, IDs: ids.Generator{},
 	}
 	hold, err := usecases.Authorize{Deps: d}.Execute(ctx, usecases.AuthorizeInput{
@@ -93,7 +94,7 @@ func TestMCPAgainstPostgres_ReadsWhatTheAPIWroteAndOnlyMintWrites(t *testing.T) 
 	if explained["capturedMinor"] != 2000.0 || explained["remainingMinor"] != 3000.0 || len(explained["timeline"].([]any)) != 2 {
 		t.Fatalf("explain_payment = %v", explained)
 	}
-	if list := call("list_scenarios", map[string]any{}); len(list["scenarios"].([]any)) != 4 {
+	if list := call("list_scenarios", map[string]any{}); len(list["scenarios"].([]any)) != 6 {
 		t.Fatalf("list_scenarios = %v", list)
 	}
 	if count("provider_authorizations") != holdsBefore || count("idempotency_records") != keysBefore {
@@ -110,6 +111,30 @@ func TestMCPAgainstPostgres_ReadsWhatTheAPIWroteAndOnlyMintWrites(t *testing.T) 
 	if count("provider_authorizations") != holdsBefore || count("idempotency_records") != keysBefore+1 {
 		t.Fatalf("the mint must add exactly one idempotency record and no hold: holds %d->%d, keys %d->%d",
 			holdsBefore, count("provider_authorizations"), keysBefore, count("idempotency_records"))
+	}
+
+	// A delegated token: the mint records its limits (one token_limits row),
+	// REST enforces them against the same Postgres, explain_payment shows them.
+	limited := call("mint_test_token", map[string]any{
+		"scenario": "approve", "suffix": "pg-lim", "idempotencyKey": "mint-2",
+		"limits": map[string]any{"currency": "EUR", "maxAmountMinor": 5000, "expiresInSeconds": 3600},
+	})
+	if limited["token"] != "tok_approve_pg-lim" || count("token_limits") != 1 {
+		t.Fatalf("limited mint = %v, token_limits rows = %d", limited, count("token_limits"))
+	}
+	over, err := usecases.Authorize{Deps: d}.Execute(ctx, usecases.AuthorizeInput{Key: "lim-1", AmountMinor: 5001, Currency: "EUR", PaymentMethodToken: "tok_approve_pg-lim", Reference: "cs-2"})
+	if err != nil || over.Code != "TOKEN_LIMIT_EXCEEDED" {
+		t.Fatalf("authorize above the maximum = %+v, %v", over, err)
+	}
+	limitedHold, err := usecases.Authorize{Deps: d}.Execute(ctx, usecases.AuthorizeInput{Key: "lim-2", AmountMinor: 5000, Currency: "EUR", PaymentMethodToken: "tok_approve_pg-lim", Reference: "cs-2"})
+	if err != nil || limitedHold.Kind != views.KindHold {
+		t.Fatalf("authorize at the maximum = %+v, %v", limitedHold, err)
+	}
+	if capture, err := (usecases.Capture{Deps: d}).Execute(ctx, usecases.HoldCommand{Key: "lim-3", HoldID: limitedHold.ID, AmountMinor: 5001}); err != nil || capture.Code != "TOKEN_LIMIT_EXCEEDED" {
+		t.Fatalf("capture above the maximum = %+v, %v", capture, err)
+	}
+	if tl, _ := call("explain_payment", map[string]any{"authorizationId": limitedHold.ID})["tokenLimits"].(map[string]any); tl["maxAmountMinor"] != 5000.0 {
+		t.Fatalf("explain_payment tokenLimits = %v", tl)
 	}
 
 	// The key is the REST key space: POST /tokens with the same key and the

@@ -26,6 +26,13 @@ const (
 	Timeout Scenario = "timeout"
 	// ExpireEarly authorizes, but the hold lasts only ExpireEarlyValidity.
 	ExpireEarly Scenario = "expire-early"
+	// InsufficientFunds refuses every authorization with
+	// InsufficientFundsCode (final, 4xx), like Decline but with its own code.
+	InsufficientFunds Scenario = "insufficient-funds"
+	// AuthenticationDenied refuses every authorization with
+	// AuthenticationDeniedCode (final, 4xx): the cardholder failed or refused
+	// the authentication step.
+	AuthenticationDenied Scenario = "authentication-denied"
 )
 
 const (
@@ -35,6 +42,10 @@ const (
 	ExpireEarlyValidity = 5 * time.Minute
 	// DeclineCode is the code of a declined authorization.
 	DeclineCode = "CARD_DECLINED"
+	// InsufficientFundsCode is the code of an insufficient-funds decline.
+	InsufficientFundsCode = "INSUFFICIENT_FUNDS"
+	// AuthenticationDeniedCode is the code of an authentication-denied decline.
+	AuthenticationDeniedCode = "AUTHENTICATION_DENIED"
 
 	prefix = "tok_"
 )
@@ -43,7 +54,18 @@ const (
 var ErrUnknownToken = errors.New("unknown payment-method token")
 
 // All lists the scenarios in documentation order.
-func All() []Scenario { return []Scenario{Approve, Decline, Timeout, ExpireEarly} }
+func All() []Scenario {
+	return []Scenario{Approve, Decline, Timeout, ExpireEarly, InsufficientFunds, AuthenticationDenied}
+}
+
+// Names lists the scenario names in documentation order, comma separated.
+func Names() string {
+	names := make([]string, 0, len(All()))
+	for _, sc := range All() {
+		names = append(names, string(sc))
+	}
+	return strings.Join(names, ", ")
+}
 
 // ParseScenario returns the scenario named s; an empty s means Approve.
 func ParseScenario(s string) (Scenario, error) {
@@ -55,7 +77,7 @@ func ParseScenario(s string) (Scenario, error) {
 			return sc, nil
 		}
 	}
-	return "", shared.Validation("scenario %q is not one of approve, decline, timeout, expire-early", s)
+	return "", shared.Validation("scenario %q is not one of %s", s, Names())
 }
 
 // Issue builds the token of a scenario with a unique suffix.
@@ -102,10 +124,24 @@ func (s Scenario) Outcome() Outcome {
 	switch s {
 	case Approve, ExpireEarly:
 		return OutcomeHold
-	case Decline:
+	case Decline, InsufficientFunds, AuthenticationDenied:
 		return OutcomeDeclined
 	case Timeout:
 		return OutcomeTimeout
+	}
+	return ""
+}
+
+// DeclineCode is the code a declined authorization under the scenario
+// carries; empty for a scenario whose outcome is not a decline.
+func (s Scenario) DeclineCode() string {
+	switch s {
+	case Decline:
+		return DeclineCode
+	case InsufficientFunds:
+		return InsufficientFundsCode
+	case AuthenticationDenied:
+		return AuthenticationDeniedCode
 	}
 	return ""
 }
@@ -119,6 +155,10 @@ func (s Scenario) Description() string {
 		return fmt.Sprintf("Authorizes normally: places a hold that stays capturable for %s.", hoursText(DefaultHoldValidity))
 	case Decline:
 		return fmt.Sprintf("Refuses every authorization for good: a final 4xx decline with code %s and no hold.", DeclineCode)
+	case InsufficientFunds:
+		return fmt.Sprintf("Refuses every authorization for good, like decline, but the payment method has no funds: a final 4xx decline with code %s and no hold.", InsufficientFundsCode)
+	case AuthenticationDenied:
+		return fmt.Sprintf("Refuses every authorization for good because the payer's authentication step (3-D Secure style) was denied: a final 4xx decline with code %s and no hold.", AuthenticationDeniedCode)
 	case Timeout:
 		return "Stalls every authorization for PROVIDER_TIMEOUT_DELAY and then fails transiently (5xx, no hold); a retry with the same Idempotency-Key stalls again."
 	case ExpireEarly:

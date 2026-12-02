@@ -15,6 +15,7 @@ import (
 	"github.com/IQVO/payment-provider-simulator/internal/application/idempotency"
 	"github.com/IQVO/payment-provider-simulator/internal/application/ports"
 	"github.com/IQVO/payment-provider-simulator/internal/domain/providerauth"
+	"github.com/IQVO/payment-provider-simulator/internal/domain/providertoken"
 )
 
 // idemEntry is one idempotency record plus the instant it was claimed (the
@@ -28,10 +29,11 @@ type idemEntry struct {
 // Store is the shared state behind the memory repositories and the unit of
 // work. The zero value is not usable; use NewStore.
 type Store struct {
-	mu    sync.Mutex
-	auths map[providerauth.ID]providerauth.Snapshot
-	idem  map[string]idemEntry
-	now   func() time.Time
+	mu     sync.Mutex
+	auths  map[providerauth.ID]providerauth.Snapshot
+	limits map[string]providertoken.Delegation
+	idem   map[string]idemEntry
+	now    func() time.Time
 }
 
 // NewStore returns an empty store stamping claims with the wall clock (a
@@ -49,9 +51,10 @@ func NewStoreClock(clock *Clock) *Store {
 
 func newStore(now func() time.Time) *Store {
 	return &Store{
-		auths: map[providerauth.ID]providerauth.Snapshot{},
-		idem:  map[string]idemEntry{},
-		now:   now,
+		auths:  map[providerauth.ID]providerauth.Snapshot{},
+		limits: map[string]providertoken.Delegation{},
+		idem:   map[string]idemEntry{},
+		now:    now,
 	}
 }
 
@@ -88,11 +91,11 @@ func (u *UnitOfWork) Do(ctx context.Context, fn func(ctx context.Context) error)
 	}
 	u.s.mu.Lock()
 	defer u.s.mu.Unlock()
-	auths, idem := maps.Clone(u.s.auths), maps.Clone(u.s.idem)
+	auths, idem, limits := maps.Clone(u.s.auths), maps.Clone(u.s.idem), maps.Clone(u.s.limits)
 	committed := false
 	defer func() {
 		if !committed {
-			u.s.auths, u.s.idem = auths, idem
+			u.s.auths, u.s.idem, u.s.limits = auths, idem, limits
 		}
 	}()
 	if err := fn(context.WithValue(ctx, heldKey{}, true)); err != nil {

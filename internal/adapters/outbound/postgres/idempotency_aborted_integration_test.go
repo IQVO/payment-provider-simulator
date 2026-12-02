@@ -81,7 +81,7 @@ func TestIdempotency_AnswerOverAbortedTransactionIsNeverCached(t *testing.T) {
 func TestIdempotency_DeclinedAnswerIsCommittedAndReplayedOverPostgres(t *testing.T) {
 	pool := pgtest.NewPool(t)
 	deps := usecases.Deps{
-		UoW: postgres.NewUnitOfWork(pool), Authorizations: postgres.NewAuthorizationRepository(pool),
+		UoW: postgres.NewUnitOfWork(pool), Authorizations: postgres.NewAuthorizationRepository(pool), TokenLimits: postgres.NewTokenLimitRepository(pool),
 		Idempotency: postgres.NewIdempotencyStore(pool),
 		Clock:       memory.NewClock(time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)), IDs: &memory.IDs{},
 	}

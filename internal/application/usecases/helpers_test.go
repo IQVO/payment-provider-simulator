@@ -21,7 +21,7 @@ func newRig() *rig {
 	s := memory.NewStore()
 	c := memory.NewClock(t0)
 	return &rig{clock: c, deps: usecases.Deps{
-		UoW: memory.NewUnitOfWork(s), Authorizations: memory.NewAuthorizations(s),
+		UoW: memory.NewUnitOfWork(s), Authorizations: memory.NewAuthorizations(s), TokenLimits: memory.NewTokenLimits(s),
 		Idempotency: memory.NewIdempotency(s), Clock: c, IDs: &memory.IDs{},
 	}}
 }

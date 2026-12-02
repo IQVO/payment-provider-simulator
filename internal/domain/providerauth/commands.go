@@ -84,6 +84,7 @@ func (a *Authorization) Reauthorize(newID ID, amountMinor int64, now time.Time) 
 	if err != nil {
 		return nil, err
 	}
+	next.limitToken = a.limitToken
 	a.heldMinor = a.capturedMinor
 	a.status = StatusSuperseded
 	a.supersededBy = newID
