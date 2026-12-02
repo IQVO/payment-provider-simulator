@@ -33,6 +33,11 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
+      label: 'MCP',
+      items: ['mcp/tools'],
+    },
+    {
+      type: 'category',
       label: 'Development',
       items: ['development/testing'],
     },
@@ -70,6 +75,11 @@ const sidebars: SidebarsConfig = {
           type: 'link',
           label: '0004 Adopt the fleet REST API guideline',
           href: '/docs/adr/0004-adopt-the-fleet-rest-api-guideline',
+        },
+        {
+          type: 'link',
+          label: '0006 An MCP surface for test agents',
+          href: '/docs/adr/0006-mcp-surface-for-test-agents',
         },
       ],
     },

@@ -36,6 +36,25 @@ variable: it publishes and consumes no events (ADR 0002 A16).
 Fixed in code, not configurable: the HTTP drain bound (10 s), the hold validity
 (7 days; 5 minutes for `expire-early`) and the 2 s cap of the timeout stall.
 
+## `cmd/mcp`
+
+The MCP server for test agents ([ADR 0006](/docs/adr/0006-mcp-surface-for-test-agents),
+[MCP tools](/docs/mcp/tools)). It reads the same database as `cmd/api`, runs the
+same idempotent boot migrations, and reads no Kafka variable.
+
+| Variable | Default | Required? | Meaning | Chart value |
+| --- | --- | --- | --- | --- |
+| `DATABASE_URL` | none | **yes** | Postgres DSN of the service's own database; the L1 tools read through a read-only pool opened on it | `database.*`, always from a Secret |
+| `MIGRATIONS_DATABASE_URL` | `DATABASE_URL` | no | direct DSN for the boot migrations | `database.migrationsExistingSecretKey` |
+| `MCP_ADDR` | `:8090` | no | listen address; its port must equal `mcp.service.targetPort` | `mcp.httpAddr` |
+| `LOG_LEVEL` | `info` | no | as for `cmd/api` | `config.logLevel` |
+| `OTEL_SERVICE_NAME` | `payment-provider-simulator-mcp` | no | `service.name` of spans and metrics | `<otel.serviceName>-mcp` (rendered when `otel.enabled`) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | no | OTLP/gRPC collector; export never blocks | `otel.endpoint` |
+| `SERVICE_VERSION`, `ENVIRONMENT` | `dev`, `local` | no | as for `cmd/api` | the image tag, `environment` |
+
+It serves `GET /healthz` (liveness and readiness) and the MCP endpoint on `/mcp`
+(and `/`); there is no `/readyz` and no drain gate.
+
 ## In the Helm chart
 
 `charts/payment-provider-simulator` renders `HTTP_ADDR`, `LOG_LEVEL` and the
@@ -52,5 +71,11 @@ with `envFrom`; both DSNs come only from a Secret (`templates/secret.yaml` or
 - `config.httpAddr`'s port differs from `service.targetPort`.
 
 `charts/payment-provider-simulator/tests/render_test.sh` checks every variable
-`cmd/api` reads is rendered (CI job `chart-tests`). Deployment steps are in the
+`cmd/api` reads is rendered (CI job `chart-tests`); the optional `mcp` component
+(`mcp.enabled`, default off; its route `mcp.route.enabled`, default off) renders
+only what `cmd/mcp` reads, runs `/app/mcp` on `:8090`, and its HTTPRoute attaches to the
+Agent Router (`mcp.route.parentRefs`, from the platform anchor), never to Kong. The
+chart also refuses an `mcp` grace period of 20 s or less, an `mcp.httpAddr` off
+`mcp.service.targetPort`, and an `mcp.extraEnv` with a `*_MODE`, a `*_CONSUMER_GROUP` or a
+chart-owned variable. Deployment steps are in the
 [Runbook](/docs/operations/runbook).

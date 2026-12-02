@@ -14,8 +14,9 @@ warehouse-systems fleet ([ADR 0001](/docs/adr/0001-payment-provider-simulator-bo
 `PAYMENT_PROVIDER_URL`; the HTTP contract is the one customer-payments documents
 in its ADR 0002, assumption A12, so replacing the simulator with a real payment
 service provider (PSP) changes only that URL. It runs on its own Postgres,
-ships one binary (`cmd/api`, REST on `:8080`) and has no MCP server, no A2A
-agent and no `web/` front end.
+ships two binaries (`cmd/api`, REST on `:8080`, and `cmd/mcp`, an MCP server for
+test agents on `:8090`, [ADR 0006](/docs/adr/0006-mcp-surface-for-test-agents)) and
+has no A2A agent and no `web/` front end.
 
 Outcomes are **deterministic per test token**: a payment-method token names its
 scenario, so a test in another repository always gets the same answer. It never

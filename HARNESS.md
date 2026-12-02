@@ -107,6 +107,13 @@ already-lived incident, not a hypothetical:
   2026-10, D16). A field whose `jsonschema` description says "optional" must
   carry `omitempty`. Skips when the service has no
   `internal/adapters/inbound/mcp`.
+- **TestMCPSurfaceCarriesNoCardData** (`mcp_card_data_fitness_test.go`,
+  + `TestMCPCardDataSensorFailsOnBadFixtures`) — this repository's MCP surface
+  (ADR 0006) must never be able to carry card data (charter rule 4: only
+  tokens travel). It scans the golden tool registry (every input and output
+  property of every tool) and the adapter's struct fields and json tags for a
+  PAN, card number, security code, expiry, cardholder or track name. Descriptions
+  may say "a card number is never accepted"; only names count.
 - **TestOutboxRelaysPassAttemptCap** (`outbox_relay_cap_fitness_test.go`,
   + `TestOutboxRelayCapSensorFailsOnBadFixtures`,
   `TestOutboxRelayDeclarationDetector`) — inventory-storage's relay had no

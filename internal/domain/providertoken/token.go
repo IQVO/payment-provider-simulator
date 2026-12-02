@@ -6,6 +6,7 @@ package providertoken
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -80,6 +81,95 @@ func ScenarioOf(token string) (Scenario, error) {
 		}
 	}
 	return "", errors.Join(shared.ErrValidation, ErrUnknownToken)
+}
+
+// Outcome is what an authorization under a scenario ends in.
+type Outcome string
+
+// The outcomes of the scenario vocabulary.
+const (
+	// OutcomeHold: the authorization places a hold.
+	OutcomeHold Outcome = "hold"
+	// OutcomeDeclined: the authorization is refused for good (a 4xx decline).
+	OutcomeDeclined Outcome = "declined"
+	// OutcomeTimeout: the authorization stalls and fails transiently (5xx).
+	OutcomeTimeout Outcome = "timeout"
+)
+
+// Outcome is what an authorization under the scenario ends in; empty for a
+// value that is not in the vocabulary.
+func (s Scenario) Outcome() Outcome {
+	switch s {
+	case Approve, ExpireEarly:
+		return OutcomeHold
+	case Decline:
+		return OutcomeDeclined
+	case Timeout:
+		return OutcomeTimeout
+	}
+	return ""
+}
+
+// Description says in one sentence what a token of the scenario does; empty
+// for a value that is not in the vocabulary. It is the single source the
+// documentation and the MCP surface read, so the vocabulary is written once.
+func (s Scenario) Description() string {
+	switch s {
+	case Approve:
+		return fmt.Sprintf("Authorizes normally: places a hold that stays capturable for %s.", hoursText(DefaultHoldValidity))
+	case Decline:
+		return fmt.Sprintf("Refuses every authorization for good: a final 4xx decline with code %s and no hold.", DeclineCode)
+	case Timeout:
+		return "Stalls every authorization for PROVIDER_TIMEOUT_DELAY and then fails transiently (5xx, no hold); a retry with the same Idempotency-Key stalls again."
+	case ExpireEarly:
+		return fmt.Sprintf("Authorizes, but the hold stays capturable only for %s: use it to exercise expiry, reauthorization and hold-expired.", hoursText(ExpireEarlyValidity))
+	}
+	return ""
+}
+
+func hoursText(d time.Duration) string {
+	if d%(24*time.Hour) == 0 {
+		return fmt.Sprintf("%d days", d/(24*time.Hour))
+	}
+	return d.String()
+}
+
+// MaxSuffixLen is the longest suffix a caller may choose for a token.
+const MaxSuffixLen = 32
+
+// maxSuffixDigits keeps a caller-chosen suffix from carrying card-number
+// data: a PAN has 13-19 digits, so a suffix with more than 12 digits in total
+// (separators or not) is refused.
+const maxSuffixDigits = 12
+
+// ValidateSuffix checks a caller-chosen token suffix: empty is fine (the bare
+// scenario token); otherwise at most MaxSuffixLen characters of a-z, 0-9 and
+// "-", with no more than 12 digits in total. It exists so the token a caller
+// names can never carry card data and always reads back as its scenario.
+func ValidateSuffix(suffix string) error {
+	if len(suffix) > MaxSuffixLen {
+		return shared.Validation("suffix is longer than %d characters", MaxSuffixLen)
+	}
+	digits := 0
+	for _, r := range suffix {
+		switch {
+		case r >= '0' && r <= '9':
+			digits++
+		case r >= 'a' && r <= 'z', r == '-':
+		default:
+			return shared.Validation("suffix may only contain a-z, 0-9 and '-'")
+		}
+	}
+	if digits > maxSuffixDigits {
+		return shared.Validation("suffix may hold at most %d digits: a card number is never accepted, only a token", maxSuffixDigits)
+	}
+	return nil
+}
+
+// SuffixRule states, in words, what ValidateSuffix accepts.
+func SuffixRule() string {
+	return fmt.Sprintf("optional; at most %d characters of a-z, 0-9 and '-', with no more than %d digits in total (a card number is never accepted, only a token)",
+		MaxSuffixLen, maxSuffixDigits)
 }
 
 // HoldValidity is how long a hold authorized under the scenario lasts.

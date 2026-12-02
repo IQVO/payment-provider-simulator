@@ -87,3 +87,74 @@ func TestCardNumberDigitBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryScenarioIsDescribed(t *testing.T) {
+	seen := map[string]bool{}
+	for _, sc := range providertoken.All() {
+		d := sc.Description()
+		if d == "" {
+			t.Errorf("scenario %q has no description", sc)
+		}
+		if seen[d] {
+			t.Errorf("scenario %q repeats another scenario's description %q", sc, d)
+		}
+		seen[d] = true
+		if sc.Outcome() == "" {
+			t.Errorf("scenario %q has no outcome", sc)
+		}
+	}
+	if got := providertoken.Scenario("bogus"); got.Description() != "" || got.Outcome() != "" {
+		t.Errorf("an unknown scenario must describe nothing, got %q / %q", got.Description(), got.Outcome())
+	}
+}
+
+func TestScenarioOutcomes(t *testing.T) {
+	want := map[providertoken.Scenario]providertoken.Outcome{
+		providertoken.Approve:     providertoken.OutcomeHold,
+		providertoken.ExpireEarly: providertoken.OutcomeHold,
+		providertoken.Decline:     providertoken.OutcomeDeclined,
+		providertoken.Timeout:     providertoken.OutcomeTimeout,
+	}
+	for sc, outcome := range want {
+		if got := sc.Outcome(); got != outcome {
+			t.Errorf("%s outcome = %q, want %q", sc, got, outcome)
+		}
+	}
+	if len(want) != len(providertoken.All()) {
+		t.Fatal("a scenario was added without an outcome expectation here")
+	}
+}
+
+func TestValidateSuffix(t *testing.T) {
+	for _, ok := range []string{"", "a", "run-1", "checkout-saga-7", "abcdefghijklmnopqrstuvwxyzabcdef", "123456789012"} {
+		if err := providertoken.ValidateSuffix(ok); err != nil {
+			t.Errorf("ValidateSuffix(%q) = %v, want nil", ok, err)
+		}
+	}
+	for _, bad := range []string{
+		"UPPER", "with space", "under_score", "dot.dot", "naïve", "abcdefghijklmnopqrstuvwxyzabcdefg", // charset and length
+		"4111111111111111", "4111-1111-1111-1111", "run4111111111111", "1234567890123", // card-number-like digit counts
+		"a\x00b", "a\nb",
+	} {
+		err := providertoken.ValidateSuffix(bad)
+		if !errors.Is(err, shared.ErrValidation) {
+			t.Errorf("ValidateSuffix(%q) = %v, want a validation error", bad, err)
+		}
+	}
+}
+
+// A suffix that passes ValidateSuffix never turns a token into something
+// ScenarioOf refuses or reads as another scenario.
+func TestValidatedSuffixKeepsTheScenario(t *testing.T) {
+	for _, sc := range providertoken.All() {
+		for _, suffix := range []string{"", "a", "decline", "approve-1", "expire-early"} {
+			if err := providertoken.ValidateSuffix(suffix); err != nil {
+				t.Fatalf("ValidateSuffix(%q): %v", suffix, err)
+			}
+			got, err := providertoken.ScenarioOf(providertoken.Issue(sc, suffix))
+			if err != nil || got != sc {
+				t.Errorf("Issue(%s, %q) reads back as %q, %v", sc, suffix, got, err)
+			}
+		}
+	}
+}

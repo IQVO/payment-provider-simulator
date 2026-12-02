@@ -1,0 +1,142 @@
+{{- if .Values.mcp.enabled }}
+{{- include "payment-provider-simulator.requireDatabase" . -}}
+{{- include "payment-provider-simulator.requireMcp" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "payment-provider-simulator.mcpFullname" . }}
+  labels:
+    {{- include "payment-provider-simulator.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  replicas: {{ .Values.mcp.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "payment-provider-simulator.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: mcp
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "payment-provider-simulator.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: mcp
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "payment-provider-simulator.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: mcp
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: {{ include "payment-provider-simulator.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/app/mcp"]
+          # Endpoint-removal drain: the Agent Router (Envoy Gateway) routes to pod IPs and
+          # drops a terminating pod only on its next config sync, seconds later, while
+          # cmd/mcp closes its listener at SIGTERM; without this delay a roll can send a
+          # request to a vanished pod IP. The kubelet-native sleep needs no shell.
+          # terminationGracePeriodSeconds must stay above this sleep + the 10 s HTTP drain
+          # (requireMcp).
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
+          ports:
+            - name: http
+              containerPort: {{ .Values.mcp.service.targetPort }}
+              protocol: TCP
+          # Env contract verified against cmd/mcp (main.go, telemetry.go): MCP_ADDR,
+          # LOG_LEVEL, SERVICE_VERSION, ENVIRONMENT, OTEL_SERVICE_NAME,
+          # OTEL_EXPORTER_OTLP_ENDPOINT, DATABASE_URL and (migration step only)
+          # MIGRATIONS_DATABASE_URL: exactly the variables that binary reads, and nothing
+          # else. cmd/mcp has no auth env, runs no purge and no relay, and never dials
+          # Kafka; the api ConfigMap is deliberately NOT mounted (PROVIDER_TIMEOUT_DELAY
+          # and SHUTDOWN_DRAIN_DELAY belong to cmd/api).
+          env:
+            - name: MCP_ADDR
+              value: {{ .Values.mcp.httpAddr | quote }}
+            - name: LOG_LEVEL
+              value: {{ .Values.config.logLevel | quote }}
+            - name: SERVICE_VERSION
+              value: {{ .Values.image.tag | default .Chart.AppVersion | quote }}
+            - name: ENVIRONMENT
+              value: {{ .Values.environment | quote }}
+            {{- if .Values.otel.enabled }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.otel.endpoint | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ printf "%s-mcp" .Values.otel.serviceName | quote }}
+            {{- end }}
+            # DATABASE_URL always comes from a Secret: the same database cmd/api owns.
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "payment-provider-simulator.databaseSecretName" . }}
+                  key: {{ .Values.database.existingSecretKey }}
+            {{- if .Values.database.migrationsExistingSecretKey }}
+            # cmd/mcp runs the idempotent embedded migrations on start (like the api), so
+            # it needs the same direct-connection key.
+            - name: MIGRATIONS_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "payment-provider-simulator.databaseSecretName" . }}
+                  key: {{ .Values.database.migrationsExistingSecretKey }}
+                  optional: true
+            {{- end }}
+            {{- range .Values.mcp.extraEnv }}
+            - {{ toYaml . | nindent 14 | trim }}
+            {{- end }}
+          # GET /healthz is served by cmd/mcp, so every probe has a cheap target (the
+          # binary exposes no /readyz: it has no drain gate).
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.mcp.resources | nindent 12 }}
+          # Like the api, the root filesystem is read-only; /tmp is a small scratch volume.
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
