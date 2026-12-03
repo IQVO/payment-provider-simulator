@@ -17,7 +17,7 @@ func TestRepositoryContract(t *testing.T) {
 		pool := pgtest.NewPool(t)
 		return repocontract.Adapters{
 			UoW: postgres.NewUnitOfWork(pool), Authorizations: postgres.NewAuthorizationRepository(pool),
-			Idempotency: postgres.NewIdempotencyStore(pool),
+			TokenLimits: postgres.NewTokenLimitRepository(pool), Idempotency: postgres.NewIdempotencyStore(pool),
 		}
 	})
 }
@@ -62,8 +62,8 @@ func TestMigrationsGoUpDownUp(t *testing.T) {
 	if err := postgres.RunMigrations(url); err != nil {
 		t.Fatalf("up: %v", err)
 	}
-	if n := tableCount(t, url); n != 2 {
-		t.Fatalf("after up: %d tables, want 2", n)
+	if n := tableCount(t, url); n != 3 {
+		t.Fatalf("after up: %d tables, want 3", n)
 	}
 	if err := postgres.RunMigrations(url); err != nil {
 		t.Fatalf("a second up must be a no-op: %v", err)

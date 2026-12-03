@@ -34,7 +34,7 @@ func (d Deps) registerListScenarios(server *mcp.Server) {
 		Name: "list_scenarios",
 		Description: "List the deterministic test scenarios of the payment provider simulator: a payment-method token tok_<scenario>[_<suffix>] names " +
 			"its scenario, so a token always behaves the same way. Per scenario: its outcome (hold, declined or timeout), what it does, an example " +
-			"token, the hold validity in seconds for the scenarios that place a hold and the decline code for the one that declines. Also the token " +
+			"token, the hold validity in seconds for the scenarios that place a hold and the decline code for the scenarios that decline. Also the token " +
 			"format and the rule a chosen suffix follows. Read-only; takes no arguments.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closedWorld},
 		Meta:        authorityMeta(authorityL1),
@@ -55,7 +55,7 @@ func (Deps) listScenarios(_ context.Context, _ noInput) (scenariosView, error) {
 			v.HoldValiditySeconds = &seconds
 		}
 		if sc.Outcome() == providertoken.OutcomeDeclined {
-			v.DeclineCode = providertoken.DeclineCode
+			v.DeclineCode = sc.DeclineCode()
 		}
 		out.Scenarios = append(out.Scenarios, v)
 	}

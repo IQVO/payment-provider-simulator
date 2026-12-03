@@ -63,7 +63,7 @@ func newReplayOps(t *testing.T) replayOps {
 	t.Helper()
 	store := memory.NewStore()
 	deps := usecases.Deps{
-		UoW: memory.NewUnitOfWork(store), Authorizations: memory.NewAuthorizations(store),
+		UoW: memory.NewUnitOfWork(store), Authorizations: memory.NewAuthorizations(store), TokenLimits: memory.NewTokenLimits(store),
 		Idempotency: memory.NewIdempotency(store), Clock: memory.NewClock(t0), IDs: &memory.IDs{},
 		Refusals: inbound.NewRefusals(),
 	}

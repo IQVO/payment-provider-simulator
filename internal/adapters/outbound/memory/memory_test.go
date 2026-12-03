@@ -11,7 +11,7 @@ import (
 func TestRepositoryContract(t *testing.T) {
 	repocontract.Run(t, func(*testing.T) repocontract.Adapters {
 		s := memory.NewStore()
-		return repocontract.Adapters{UoW: memory.NewUnitOfWork(s), Authorizations: memory.NewAuthorizations(s), Idempotency: memory.NewIdempotency(s)}
+		return repocontract.Adapters{UoW: memory.NewUnitOfWork(s), Authorizations: memory.NewAuthorizations(s), TokenLimits: memory.NewTokenLimits(s), Idempotency: memory.NewIdempotency(s)}
 	})
 }
 

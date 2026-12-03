@@ -81,6 +81,11 @@ const sidebars: SidebarsConfig = {
           label: '0006 An MCP surface for test agents',
           href: '/docs/adr/0006-mcp-surface-for-test-agents',
         },
+        {
+          type: 'link',
+          label: '0007 Delegated test tokens with limits, and two more scenarios',
+          href: '/docs/adr/0007-delegated-test-tokens-and-two-more-scenarios',
+        },
       ],
     },
   ],

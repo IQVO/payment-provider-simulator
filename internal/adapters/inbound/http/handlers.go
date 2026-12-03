@@ -11,6 +11,7 @@ import (
 
 	"github.com/IQVO/payment-provider-simulator/internal/application/usecases"
 	"github.com/IQVO/payment-provider-simulator/internal/application/views"
+	"github.com/IQVO/payment-provider-simulator/internal/domain/providertoken"
 )
 
 const (
@@ -22,6 +23,24 @@ const (
 
 type tokenRequest struct {
 	Scenario string `json:"scenario"`
+	// Limits mints a delegated test token (ADR 0007); absent means no limits.
+	Limits *limitsRequest `json:"limits"`
+}
+
+// limitsRequest is the optional `limits` member of POST /tokens.
+type limitsRequest struct {
+	Currency         string `json:"currency"`
+	MaxAmountMinor   int64  `json:"maxAmountMinor"`
+	ExpiresInSeconds int64  `json:"expiresInSeconds"`
+}
+
+// limitsResponse echoes the limits of a delegated token, with the instant its
+// expiry resolves to.
+type limitsResponse struct {
+	Currency         string     `json:"currency,omitempty"`
+	MaxAmountMinor   int64      `json:"maxAmountMinor,omitempty"`
+	ExpiresInSeconds int64      `json:"expiresInSeconds,omitempty"`
+	ExpiresAt        *time.Time `json:"expiresAt,omitempty"`
 }
 
 type authorizeRequest struct {
@@ -36,8 +55,9 @@ type amountRequest struct {
 }
 
 type tokenResponse struct {
-	Token    string `json:"token"`
-	Scenario string `json:"scenario"`
+	Token    string          `json:"token"`
+	Scenario string          `json:"scenario"`
+	Limits   *limitsResponse `json:"limits,omitempty"`
 }
 
 type holdResponse struct {
@@ -69,7 +89,11 @@ func writeAnswer(w http.ResponseWriter, r *http.Request, a views.Answer, err err
 	}
 	switch a.Kind {
 	case views.KindDeclined:
-		body := problemBody(r, paymentDeclined, "the payment method was declined: "+a.Code)
+		detail := a.Detail
+		if detail == "" {
+			detail = "the payment method was declined: " + a.Code
+		}
+		body := problemBody(r, paymentDeclined, detail)
 		body.Code = a.Code
 		writeBody(w, paymentDeclined.status, body)
 	case views.KindProblem:
@@ -82,7 +106,7 @@ func writeAnswer(w http.ResponseWriter, r *http.Request, a views.Answer, err err
 		}
 		writeBody(w, p.status, problemBody(r, p, a.Detail))
 	case views.KindToken:
-		writeJSON(w, http.StatusCreated, tokenResponse{Token: a.Token, Scenario: a.Scenario})
+		writeJSON(w, http.StatusCreated, tokenResponse{Token: a.Token, Scenario: a.Scenario, Limits: limitsBody(a.Limits)})
 	case views.KindHold:
 		writeJSON(w, http.StatusCreated, holdResponse{ID: a.ID, ExpiresAt: a.ExpiresAt, AmountMinor: a.AmountMinor, Currency: a.Currency})
 	case views.KindMovement:
@@ -92,13 +116,28 @@ func writeAnswer(w http.ResponseWriter, r *http.Request, a views.Answer, err err
 	}
 }
 
+func limitsBody(l *views.TokenLimits) *limitsResponse {
+	if l == nil {
+		return nil
+	}
+	out := &limitsResponse{Currency: l.Currency, MaxAmountMinor: l.MaxAmountMinor, ExpiresInSeconds: l.ExpiresInSeconds}
+	if !l.ExpiresAt.IsZero() {
+		out.ExpiresAt = &l.ExpiresAt
+	}
+	return out
+}
+
 func (s *Server) handleIssueToken(w http.ResponseWriter, r *http.Request) {
 	var req tokenRequest
 	if err := decodeOptional(r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	a, err := s.IssueToken.Execute(r.Context(), usecases.IssueTokenInput{Key: r.Header.Get(idempotencyKeyHeader), Scenario: req.Scenario})
+	in := usecases.IssueTokenInput{Key: r.Header.Get(idempotencyKeyHeader), Scenario: req.Scenario}
+	if req.Limits != nil {
+		in.Limits = &providertoken.Limits{Currency: req.Limits.Currency, MaxAmountMinor: req.Limits.MaxAmountMinor, ExpiresInSeconds: req.Limits.ExpiresInSeconds}
+	}
+	a, err := s.IssueToken.Execute(r.Context(), in)
 	writeAnswer(w, r, a, err)
 }
 

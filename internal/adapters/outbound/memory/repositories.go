@@ -10,6 +10,7 @@ import (
 	"github.com/IQVO/payment-provider-simulator/internal/application/ports"
 	"github.com/IQVO/payment-provider-simulator/internal/application/views"
 	"github.com/IQVO/payment-provider-simulator/internal/domain/providerauth"
+	"github.com/IQVO/payment-provider-simulator/internal/domain/providertoken"
 )
 
 // Authorizations is the memory ports.AuthorizationRepository.
@@ -37,6 +38,38 @@ func (r *Authorizations) Get(ctx context.Context, id providerauth.ID) (*provider
 func (r *Authorizations) Save(ctx context.Context, a *providerauth.Authorization) error {
 	r.s.locked(ctx, func() { r.s.auths[a.ID()] = a.Snapshot() })
 	return nil
+}
+
+// TokenLimits is the memory ports.TokenLimitRepository.
+type TokenLimits struct{ s *Store }
+
+var _ ports.TokenLimitRepository = (*TokenLimits)(nil)
+
+// NewTokenLimits returns the repository over s.
+func NewTokenLimits(s *Store) *TokenLimits { return &TokenLimits{s: s} }
+
+// Get implements ports.TokenLimitRepository.
+func (r *TokenLimits) Get(ctx context.Context, token string) (providertoken.Delegation, bool, error) {
+	var (
+		d  providertoken.Delegation
+		ok bool
+	)
+	r.s.locked(ctx, func() { d, ok = r.s.limits[token] })
+	return d, ok, nil
+}
+
+// PutIfAbsent implements ports.TokenLimitRepository.
+func (r *TokenLimits) PutIfAbsent(ctx context.Context, d providertoken.Delegation) (providertoken.Delegation, error) {
+	var stored providertoken.Delegation
+	r.s.locked(ctx, func() {
+		if existing, ok := r.s.limits[d.Token]; ok {
+			stored = existing
+			return
+		}
+		r.s.limits[d.Token] = d
+		stored = d
+	})
+	return stored, nil
 }
 
 // Idempotency is the memory ports.IdempotencyStore.

@@ -11,8 +11,10 @@ customer-payments' anti-corruption layer calls at `PAYMENT_PROVIDER_URL`
 (customer-payments ADR 0002, assumption A12); swapping it for a real PSP must
 change nothing in the storefront. It owns the provider-side
 `ProviderAuthorization` (the hold, with its captures and refunds) and the
-token/scenario vocabulary. It ships ONE binary, `cmd/api` (REST `:8080`). No
-MCP, no A2A, no `web/`; its Docusaurus docs site lives in `docs/`.
+token/scenario vocabulary. It ships two binaries: `cmd/api` (REST `:8080`) and `cmd/mcp` (MCP `:8090` for
+test agents, ADR 0006: `list_scenarios` and `explain_payment` L1, `mint_test_token` L3; it carries no card data,
+`TestMCPSurfaceCarriesNoCardData`). No A2A (a provider stand-in has no agent), no `web/`; its Docusaurus docs
+site lives in `docs/`.
 
 ## Hard rules (each one cost an incident or is fitness-tested)
 
@@ -31,7 +33,10 @@ MCP, no A2A, no `web/`; its Docusaurus docs site lives in `docs/`.
    names its Scenario: `approve` (7-day hold), `decline` (402
    `payment-declined`, `code: CARD_DECLINED`), `timeout` (504 after
    `PROVIDER_TIMEOUT_DELAY`, at most 2 s, no hold), `expire-early` (5-minute
-   hold). Never add randomness; tests in other repos depend on it.
+   hold), `insufficient-funds` (402, `code: INSUFFICIENT_FUNDS`), `authentication-denied` (402,
+   `code: AUTHENTICATION_DENIED`). A token minted with optional `limits` (ADR 0007: currency, maxAmountMinor,
+   expiresInSeconds) refuses a breach on authorize, reauthorize and capture with 402 `code: TOKEN_LIMIT_EXCEEDED`.
+   Never add randomness; tests in other repos depend on it.
 4. **Only tokens travel, never a card number.** A 13-19 digit string is
    refused (`internal/domain/providertoken`). Do not add a field that could
    carry PAN data.

@@ -12,6 +12,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	inboundmcp "github.com/IQVO/payment-provider-simulator/internal/adapters/inbound/mcp"
+	"github.com/IQVO/payment-provider-simulator/internal/domain/providertoken"
 )
 
 func quietLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -83,9 +84,9 @@ func TestListScenariosOverHTTPNeedsNoDatabase(t *testing.T) {
 		t.Fatalf("list_scenarios = %v, %v", res, err)
 	}
 	sc, _ := res.StructuredContent.(map[string]any)
-	sc = plainJSON(t, sc) // numbers as float64 (go-sdk 1.9)
-	if list, _ := sc["scenarios"].([]any); len(list) != 4 {
-		t.Fatalf("scenarios = %v, want the four of the vocabulary", sc["scenarios"])
+	sc = plainJSON(sc) // numbers as float64 (go-sdk 1.9)
+	if list, _ := sc["scenarios"].([]any); len(list) != len(providertoken.All()) {
+		t.Fatalf("scenarios = %v, want the whole vocabulary", sc["scenarios"])
 	}
 }
 

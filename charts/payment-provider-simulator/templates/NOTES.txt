@@ -20,4 +20,4 @@ To reach it locally:
 Postgres is the only runtime: the simulator publishes and consumes no events
 (ADR 0002 A16), so there is no Kafka. Point the storefront at it with
 PAYMENT_PROVIDER_URL; a token names its scenario (tok_approve, tok_decline,
-tok_timeout, tok_expire-early), so a test always gets the same outcome.
+tok_timeout, tok_expire-early, tok_insufficient-funds, tok_authentication-denied), so a test always gets the same outcome.

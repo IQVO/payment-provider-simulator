@@ -31,9 +31,11 @@ var (
 type Deps struct {
 	UoW            ports.UnitOfWork
 	Authorizations ports.AuthorizationRepository
-	Idempotency    ports.IdempotencyStore
-	Clock          ports.Clock
-	IDs            ports.IDGenerator
+	// TokenLimits holds the limits of delegated test tokens (ADR 0007).
+	TokenLimits ports.TokenLimitRepository
+	Idempotency ports.IdempotencyStore
+	Clock       ports.Clock
+	IDs         ports.IDGenerator
 	// Refusals classifies an effect error for the replay-class rule; nil means
 	// every refusal is released like RETRYABLE (nothing stored). cmd wires the
 	// problem catalogue's implementation.
