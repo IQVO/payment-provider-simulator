@@ -84,6 +84,7 @@ func TestListScenariosOverHTTPNeedsNoDatabase(t *testing.T) {
 		t.Fatalf("list_scenarios = %v, %v", res, err)
 	}
 	sc, _ := res.StructuredContent.(map[string]any)
+	sc = plainJSON(sc) // numbers as float64 (go-sdk 1.9)
 	if list, _ := sc["scenarios"].([]any); len(list) != len(providertoken.All()) {
 		t.Fatalf("scenarios = %v, want the whole vocabulary", sc["scenarios"])
 	}
