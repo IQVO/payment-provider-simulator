@@ -84,6 +84,7 @@ func TestMCPAgainstPostgres_ReadsWhatTheAPIWroteAndOnlyMintWrites(t *testing.T) 
 			t.Fatalf("%s = %+v, %v", name, res, err)
 		}
 		sc, _ := res.StructuredContent.(map[string]any)
+		sc = plainJSON(t, sc) // numbers as float64 (go-sdk 1.9)
 		return sc
 	}
 
