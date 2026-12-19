@@ -44,3 +44,5 @@
 - The REST `validIdempotencyKey` accepts the empty key: the middleware answers `idempotency-key-required` before asking it, so emptiness is not asserted there. The MCP twin (`validateIdempotencyKey`) refuses empty with the use case's own required error; both are covered.
 - `validCurrency` is duplicated in `providerauth` and `providertoken` (same rule, identical behaviour); the model test pins the `providerauth` copy, the limits tests the `providertoken` one.
 - Only FINAL/OUTCOME refusals are stored under an idempotency key; a RETRYABLE one releases it. `TestIdempotencyReplayProp` therefore asserts replay and reuse only for keys whose first call succeeded.
+
+- cloudevents.Decode tolerates member order and numbers beyond float64 inside `data` (harness-template decision 0003): the SDK failed the envelope, dropped the members after `data` or cut `data` short, so a valid event was rejected as not-a-CloudEvent. `cloudevents_order_test.go` pins it.
