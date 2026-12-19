@@ -9,7 +9,7 @@
 | Gate | Command | Packages | Blocking |
 |---|---|---|---|
 | PR (`mutation-fast` CI job) | `make mutation` (`ulimit -v 4000000` in CI) | every class-A package of `MUTATION_FAST_PKGS`, one by one: `./internal/domain/providerauth` | yes |
-| Weekly (`mutation` CI job) | `gremlins unleash ./internal/domain` (= `make mutation-full`) | the whole domain layer as one run | scheduled, opens `harness:red` |
+| Weekly (`mutation` job, `scheduled.yml`; `ulimit -v 4000000`) | `gremlins unleash ./internal/domain` (= `make mutation-full`) | the whole domain layer as one run | scheduled, opens `harness:red` |
 
 The class of every package is in PBT.md "Model-based coverage". `providerauth` is the only class-A (stateful
 aggregate) package; `providertoken` is class B and `shared` class E, so they stay in the weekly run.
