@@ -151,7 +151,7 @@ A string that is not a token is `422`; a 13 to 19 digit string is refused as a c
 - **Unit**: `make test` — domain, use cases, handlers, adapters.
 - **BDD**: `make bdd` — godog scenarios in `features/` (`tokens_and_authorizations.feature`, `holds.feature`, `expiry.feature`).
 - **Integration**: `make integration` — testcontainers Postgres.
-- **Mutation**: `make mutation` (blocking subset) / `make mutation-full` — gremlins, config in `.gremlins.yaml`.
+- **Mutation**: `make mutation` (gremlins once per class-A package of `MUTATION_FAST_PKGS`, today `providerauth`; the blocking CI job `mutation-fast`) / `make mutation-full` (`./internal/domain`) — config in `.gremlins.yaml`, numbers in `MUTATION.md`.
 - **Architecture fitness**: `make arch-test` — `internal/architecture/`.
 
 CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `file-length`, `test`, `bdd`, `integration`, `mutation-fast`, `api-lint`, `vuln`, `docs-api-drift`, `helm-lint`, `chart-tests` and `arch-test` on every push and PR, and `trivy-scan` on PRs; the exhaustive `mutation` and the `drift` jobs run on the weekly schedule; `docker-publish` pushes the image and `release` tags and publishes the chart. `docs.yml` builds the docs site on PRs and deploys it from `main`.

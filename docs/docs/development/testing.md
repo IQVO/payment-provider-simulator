@@ -47,6 +47,17 @@ on it: each boots its own container
 Most carry a companion `...SensorBites` / `...FailsOnBadFixtures` test proving
 the sensor fails on a bad fixture.
 
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following
+the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests
+(`TestAuthorizationModelProp`, `TestServiceModelProp`) each run random command sequences against an independent model
+and check every return, error, event and invariant, with a `...Coverage` twin that fails when an action never ran.
+`make prop` runs every property test at 1000 checks per property (only the packages that import rapid). These tests
+are what the per-PR mutation job measures: `make mutation` and CI's `mutation-fast` run gremlins once per package of
+the Makefile's `MUTATION_FAST_PKGS` (the class-A packages, today `./internal/domain/providerauth`); `MUTATION.md`
+records the numbers.
+
 ## `make` targets
 
 | Target | Runs | In `check` / `check-all`? |
