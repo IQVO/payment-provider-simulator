@@ -33,7 +33,7 @@ check a design decision against this fleet's standing architecture.
    decision that needs its own ADR, not a code change slipped in
    silently.
 3. **MCP additive-boundary rule (ADR-0008 fleet-wide).** A change under
-   the MCP adapter package (not present in this service) must depend only on
+   the MCP adapter package (`internal/adapters/inbound/mcp`, ADR 0006) must depend only on
    application/domain, and nothing else in the codebase may depend on
    it. If this repo has a `TestMCPAdapterDependencyRule` fitness test,
    confirm it's green; if not, check by eye.

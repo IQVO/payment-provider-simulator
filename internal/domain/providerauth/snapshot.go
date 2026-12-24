@@ -21,6 +21,8 @@ type Snapshot struct {
 	CreatedAt     time.Time
 	SupersededBy  ID
 	Movements     []Movement
+	// LimitToken is the id of the limited token of the hold, or empty.
+	LimitToken string
 }
 
 // Snapshot returns the persisted state.
@@ -29,7 +31,7 @@ func (a *Authorization) Snapshot() Snapshot {
 		ID: a.id, Scenario: a.scenario, Reference: a.reference, Currency: a.currency,
 		HeldMinor: a.heldMinor, CapturedMinor: a.capturedMinor, RefundedMinor: a.refundedMinor,
 		Status: a.status, ExpiresAt: a.expiresAt, CreatedAt: a.createdAt, SupersededBy: a.supersededBy,
-		Movements: a.Movements(),
+		Movements: a.Movements(), LimitToken: a.limitToken,
 	}
 }
 
@@ -39,6 +41,6 @@ func Restore(s Snapshot) *Authorization {
 		id: s.ID, scenario: s.Scenario, reference: s.Reference, currency: s.Currency,
 		heldMinor: s.HeldMinor, capturedMinor: s.CapturedMinor, refundedMinor: s.RefundedMinor,
 		status: s.Status, expiresAt: s.ExpiresAt, createdAt: s.CreatedAt, supersededBy: s.SupersededBy,
-		movements: append([]Movement(nil), s.Movements...),
+		movements: append([]Movement(nil), s.Movements...), limitToken: s.LimitToken,
 	}
 }

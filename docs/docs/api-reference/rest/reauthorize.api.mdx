@@ -1,0 +1,70 @@
+---
+id: reauthorize
+title: "Replace the hold by a fresh one of the given amount"
+description: "Reauthorize. The old hold becomes SUPERSEDED and the answer is the NEW hold (new id, new expiry). The scenario of the token is kept, so an expire-early hold is renewed for another five minutes. amountMinor must be positive (422); a hold that is not AUTHORIZED is 409 illegal-transition. A hold placed with a token minted with limits is checked first, against the requested amount, the hold's currency and the token's expiry: a breach is 402 payment-declined with code TOKEN_LIMIT_EXCEEDED (final) and the old hold is left as it was."
+sidebar_label: "Replace the hold by a fresh one of the given amount"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "post api-method"
+info_path: docs/api-reference/rest/payment-provider-simulator-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Replace the hold by a fresh one of the given amount"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/authorizations/{id}/reauthorizations"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Reauthorize. The old hold becomes SUPERSEDED and the answer is the NEW hold (new id, new expiry). The scenario of the token is kept, so an expire-early hold is renewed for another five minutes. amountMinor must be positive (422); a hold that is not AUTHORIZED is 409 illegal-transition. A hold placed with a token minted with limits is checked first, against the requested amount, the hold's currency and the token's expiry: a breach is 402 payment-declined with code TOKEN_LIMIT_EXCEEDED (final) and the old hold is left as it was.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./reauthorize.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./reauthorize.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./reauthorize.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

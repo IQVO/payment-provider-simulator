@@ -1,5 +1,5 @@
 # Used by `helm lint` / `ct lint`: every optional value and component set at
-# once (api + HPA + gateway + ingress + every optional config.* value), against
+# once (api + mcp + HPA + gateway + ingress + every optional config.* value), against
 # a dummy existingSecret so the file stays self-contained.
 database:
   existingSecret: "pps-db"
@@ -23,3 +23,11 @@ gatewayApi:
   hosts:
     - path: /api/payment-provider-simulator
       pathType: PathPrefix
+mcp:
+  enabled: true
+  route:
+    enabled: true
+    parentRefs:
+      - name: agent-router
+        namespace: envoy-gateway-system
+        sectionName: http

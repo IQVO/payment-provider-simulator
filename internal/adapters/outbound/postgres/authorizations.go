@@ -28,7 +28,7 @@ func NewAuthorizationRepository(pool *pgxpool.Pool) *AuthorizationRepository {
 
 const selectAuthorization = `
 	SELECT hold_id, scenario, reference, currency, held_minor, captured_minor, refunded_minor, status,
-	       expires_at, created_at, coalesce(superseded_by, ''), movements
+	       expires_at, created_at, coalesce(superseded_by, ''), movements, coalesce(limit_token, '')
 	FROM provider_authorizations WHERE hold_id = $1`
 
 type movementJSON struct {
@@ -54,7 +54,7 @@ func (r *AuthorizationRepository) Get(ctx context.Context, id providerauth.ID) (
 	)
 	err := queryFor(ctx, r.pool).QueryRow(ctx, query, string(id)).Scan(
 		&s.ID, &scenario, &s.Reference, &s.Currency, &s.HeldMinor, &s.CapturedMinor, &s.RefundedMinor, &status,
-		&s.ExpiresAt, &s.CreatedAt, &super, &raw)
+		&s.ExpiresAt, &s.CreatedAt, &super, &raw, &s.LimitToken)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("authorization %q: %w", id, ports.ErrNotFound)
 	}
@@ -91,8 +91,8 @@ func encodeMovements(ms []providerauth.Movement) ([]byte, error) {
 
 const upsertAuthorization = `
 	INSERT INTO provider_authorizations (hold_id, scenario, reference, currency, held_minor, captured_minor,
-	       refunded_minor, status, expires_at, created_at, superseded_by, movements)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, nullif($11, ''), $12)
+	       refunded_minor, status, expires_at, created_at, superseded_by, movements, limit_token)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, nullif($11, ''), $12, nullif($13, ''))
 	ON CONFLICT (hold_id) DO UPDATE SET held_minor = EXCLUDED.held_minor, captured_minor = EXCLUDED.captured_minor,
 	       refunded_minor = EXCLUDED.refunded_minor, status = EXCLUDED.status, expires_at = EXCLUDED.expires_at,
 	       superseded_by = EXCLUDED.superseded_by, movements = EXCLUDED.movements`
@@ -105,6 +105,6 @@ func (r *AuthorizationRepository) Save(ctx context.Context, a *providerauth.Auth
 		return err
 	}
 	_, err = queryFor(ctx, r.pool).Exec(ctx, upsertAuthorization, string(s.ID), string(s.Scenario), s.Reference, s.Currency,
-		s.HeldMinor, s.CapturedMinor, s.RefundedMinor, string(s.Status), s.ExpiresAt, s.CreatedAt, string(s.SupersededBy), movements)
+		s.HeldMinor, s.CapturedMinor, s.RefundedMinor, string(s.Status), s.ExpiresAt, s.CreatedAt, string(s.SupersededBy), movements, s.LimitToken)
 	return err
 }

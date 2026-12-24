@@ -24,19 +24,21 @@ type world struct {
 	srv   *httptest.Server
 	keys  int
 
-	token   string
-	holdID  string
-	newHold string
-	status  int
-	body    map[string]any
-	answers []map[string]any
+	token    string
+	holdID   string
+	newHold  string
+	status   int
+	body     map[string]any
+	answers  []map[string]any
+	raws     []string
+	replayed bool
 }
 
 func newWorld() *world {
 	s := memory.NewStore()
 	clock := memory.NewClock(t0)
 	d := usecases.Deps{
-		UoW: memory.NewUnitOfWork(s), Authorizations: memory.NewAuthorizations(s), Idempotency: memory.NewIdempotency(s),
+		UoW: memory.NewUnitOfWork(s), Authorizations: memory.NewAuthorizations(s), TokenLimits: memory.NewTokenLimits(s), Idempotency: memory.NewIdempotency(s),
 		Clock: clock, IDs: &memory.IDs{}, TimeoutDelay: 5 * time.Millisecond,
 	}
 	api := &inbound.Server{
@@ -69,6 +71,8 @@ func (w *world) do(method, path, key, body string) error {
 	defer func() { _ = resp.Body.Close() }()
 	raw, _ := io.ReadAll(resp.Body)
 	w.status, w.body = resp.StatusCode, map[string]any{}
+	w.replayed = resp.Header.Get("Idempotency-Replayed") == "true"
+	w.raws = append(w.raws, string(raw))
 	_ = json.Unmarshal(raw, &w.body)
 	w.answers = append(w.answers, w.body)
 	return nil

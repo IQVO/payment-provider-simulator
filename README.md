@@ -18,15 +18,16 @@ This project is a domain-driven design study. It is not associated with, endorse
 
 ## Documentation
 
-This repository has no docs site of its own (it is one of the storefront's supporting repos, so it has no ddd-crew context pack). Its documentation lives on the warehouse-docs storefront pages:
+The docs site is published at **<https://iqvo.github.io/payment-provider-simulator/>** (Docusaurus, source in [`docs/`](docs/), built on every PR by `docs.yml` and deployed to GitHub Pages from `main`):
 
 | Area | Pages |
 |---|---|
-| Storefront domain | [Overview](https://iqvo.github.io/warehouse-docs/storefront), [Edge and supporting components](https://iqvo.github.io/warehouse-docs/storefront/components) (the simulator's page incl. the test-token table) |
-| The caller | [customer-payments context](https://iqvo.github.io/warehouse-docs/storefront/contexts/customer-payments) (the ACL port this contract implements) |
-| Decisions & contracts | [Storefront ADRs](https://iqvo.github.io/warehouse-docs/storefront/adr), [API reference](https://iqvo.github.io/warehouse-docs/storefront/api-reference) |
+| Overview | [Introduction](https://iqvo.github.io/payment-provider-simulator/docs/overview/introduction), [Quickstart](https://iqvo.github.io/payment-provider-simulator/docs/overview/quickstart) |
+| Operations | [Configuration](https://iqvo.github.io/payment-provider-simulator/docs/operations/configuration), [Runbook](https://iqvo.github.io/payment-provider-simulator/docs/operations/runbook), [Before the first release](https://iqvo.github.io/payment-provider-simulator/docs/operations/before-first-release) |
+| Development | [Testing](https://iqvo.github.io/payment-provider-simulator/docs/development/testing) |
+| Contracts & decisions | [API reference](https://iqvo.github.io/payment-provider-simulator/docs/api-reference) (generated from `apis/openapi.yaml`), [ADRs](https://iqvo.github.io/payment-provider-simulator/docs/adr) |
 
-In-tree: [docs/adr/](docs/adr/) (3 decisions), `docs/before-first-release.md` (packaging checklist), `HARNESS.md` (every quality gate).
+The REST reference under `docs/docs/api-reference/rest/` is generated: after changing `apis/openapi.yaml`, run `npm ci && npm run clean-api-docs && npm run gen-api-docs` in `docs/` and commit the result (the `docs-api-drift` CI job fails otherwise). The storefront-wide view lives on the warehouse-docs pages: [Overview](https://iqvo.github.io/warehouse-docs/storefront), [Edge and supporting components](https://iqvo.github.io/warehouse-docs/storefront/components), [customer-payments context](https://iqvo.github.io/warehouse-docs/storefront/contexts/customer-payments) (the ACL port this contract implements).
 
 ## Architecture
 
@@ -34,6 +35,7 @@ Hexagonal / ports & adapters. Dependencies point inward only:
 
 ```
 cmd/api/                     composition root: the provider REST API on real Postgres
+cmd/mcp/                     composition root: the MCP server for test agents (ADR 0006)
 internal/
   domain/                    providerauth, providertoken, shared — pure business logic
   application/
@@ -53,7 +55,8 @@ internal/
     outbound/repocontract/   the repository contract tests
   architecture/              the fitness tests below
 apis/                        openapi.yaml (REST) + asyncapi.yaml (deliberately empty)
-docs/adr/                    3 ADRs
+docs/adr/                    4 ADRs
+docs/                        the Docusaurus site (pages in docs/docs/)
 features/                    godog scenarios (tokens_and_authorizations, holds, expiry)
 charts/payment-provider-simulator/   the Helm chart
 ```
@@ -73,7 +76,7 @@ DATABASE_URL="postgres://user:pass@localhost:5432/payment_provider?sslmode=disab
 
 ### Configuration
 
-`cmd/api` (the only binary):
+`cmd/api`:
 
 | Env var | Default | Meaning |
 |---|---|---|
@@ -88,13 +91,19 @@ DATABASE_URL="postgres://user:pass@localhost:5432/payment_provider?sslmode=disab
 | `SERVICE_VERSION` | `dev` | `service.version` |
 | `ENVIRONMENT` | `local` | `deployment.environment.name` |
 
+`cmd/mcp` (the MCP server, [ADR 0006](docs/adr/0006-mcp-surface-for-test-agents.md)): `DATABASE_URL` (**required**), `MIGRATIONS_DATABASE_URL`, `MCP_ADDR` (`:8090`), `LOG_LEVEL`, `OTEL_SERVICE_NAME` (`payment-provider-simulator-mcp`), `OTEL_EXPORTER_OTLP_ENDPOINT`, `SERVICE_VERSION`, `ENVIRONMENT`.
+
+## MCP for test agents
+
+`cmd/mcp` serves three tools over Streamable HTTP (stateless, unauthenticated) on `:8090` at `/mcp`: `list_scenarios` (L1: the scenario vocabulary, read from the domain), `explain_payment` (L1: one authorization, its hold, captures, refunds and remaining amount in order; read through a read-only database pool) and `mint_test_token` (L3: `tok_<scenario>[_<suffix>]` for a scenario and an optional suffix, deterministic, under an `idempotencyKey`). Only tokens travel, never card data. Details: [docs/docs/mcp/tools.md](docs/docs/mcp/tools.md). There is no A2A agent.
+
 ## Observability
 
 [ADR 0003](docs/adr/0003-fleet-observability-standard.md) adopted the fleet standard: OTLP traces and metrics (`OTEL_SERVICE_NAME` `payment-provider-simulator`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `SERVICE_VERSION`, `ENVIRONMENT`, `LOG_LEVEL`); the `http.server.request.duration` histogram comes from the chi middleware; JSON logs on stdout are bridged to the trace context (`trace_id`/`span_id`) by the `slogotel` bridge. Export never blocks: without a Collector telemetry is dropped and the service still starts, serves and shuts down normally. The Helm chart's `otel.*` values render the env.
 
 ## API
 
-Contract: [`apis/openapi.yaml`](apis/openapi.yaml). Every POST carries an `Idempotency-Key` (missing: `400 idempotency-key-required`); the key is global, so a replay of the same request returns the stored answer with `Idempotency-Replayed: true` and the same key with another method, path or body is `409 idempotency-key-reused` ([ADR 0004](docs/adr/0004-adopt-the-fleet-rest-api-guideline.md)). Bodies are JSON, amounts are integer minor units, only PSP tokens travel, never a card number.
+Contract: [`apis/openapi.yaml`](apis/openapi.yaml). Every POST carries an `Idempotency-Key` (missing: `400 idempotency-key-required`); the key is global, so a replay of the same request returns the stored answer with `Idempotency-Replayed: true` and the same key with another method, path or body is `409 idempotency-key-reused` ([ADR 0004](docs/adr/0004-adopt-the-fleet-rest-api-guideline.md)). A refusal is stored and replayed only when it is final for the request ([ADR 0005](docs/adr/0005-every-problem-type-has-a-replay-class.md)): `validation-failed`, `not-found`, the decline and the one-way hold-state 409s (`over-capture`, `not-a-reduction`, `hold-expired`, `illegal-transition`) are FINAL; `over-refund` (a later capture can make it pass) and every 5xx are RETRYABLE — not stored, the key is released and the retry executes again. A stored answer lives for 24 hours and a background purge deletes the dead rows hourly ([ADR 0005 addendum, 2026-11-22](docs/adr/0005-every-problem-type-has-a-replay-class.md)): past the window the key is free and the same request re-executes instead of replaying. Bodies are JSON, amounts are integer minor units, only PSP tokens travel, never a card number.
 
 | Route | Purpose |
 | --- | --- |
@@ -112,7 +121,7 @@ A 4xx decline is final (`402` problem+json with the extension member `code`); 5x
 
 ### Scenario vocabulary
 
-A token names its scenario, so a test always gets the same outcome. `POST /tokens {"scenario":"decline"}` returns `tok_decline_<suffix>`; the bare literals `tok_approve`, `tok_decline`, `tok_timeout` and `tok_expire-early` work too.
+A token names its scenario, so a test always gets the same outcome. `POST /tokens {"scenario":"decline"}` returns `tok_decline_<suffix>`; the bare literals `tok_approve`, `tok_decline`, `tok_timeout`, `tok_expire-early`, `tok_insufficient-funds` and `tok_authentication-denied` work too.
 
 | Scenario | Behaviour |
 | --- | --- |
@@ -120,12 +129,18 @@ A token names its scenario, so a test always gets the same outcome. `POST /token
 | `decline` | every authorization answers `402 payment-declined`, `code: CARD_DECLINED` |
 | `timeout` | the authorization answers `504 provider-timeout` after a short delay (`PROVIDER_TIMEOUT_DELAY`, default 1 s, at most 2 s); no hold is created |
 | `expire-early` | authorizes; the hold lasts 5 minutes, so re-authorization before expiry is testable (a re-authorized hold keeps the scenario) |
+| `insufficient-funds` | every authorization answers `402 payment-declined`, `code: INSUFFICIENT_FUNDS` (final, no hold) |
+| `authentication-denied` | every authorization answers `402 payment-declined`, `code: AUTHENTICATION_DENIED` (final, no hold) |
+
+#### Delegated test tokens with limits
+
+`POST /tokens` (and the MCP tool `mint_test_token`) accept an optional `limits` member for `approve` and `expire-early` tokens: `{"scenario":"approve","limits":{"currency":"BRL","maxAmountMinor":5000,"expiresInSeconds":600}}`. The token string stays `tok_<scenario>_<suffix>`; the limits are stored under it. Authorize, reauthorize and capture then refuse a request above `maxAmountMinor`, in another currency or after the expiry with `402 payment-declined`, `code: TOKEN_LIMIT_EXCEEDED` (final), the problem detail naming the limit. A token without limits behaves as before. The first mint of a token fixes its limits. Details: [ADR 0007](docs/adr/0007-delegated-test-tokens-and-two-more-scenarios.md).
 
 A string that is not a token is `422`; a 13 to 19 digit string is refused as a card number.
 
 ## Helm chart
 
-`charts/payment-provider-simulator` deploys `cmd/api` (Deployment, Service, ConfigMap, optional Secret; Ingress/HPA off by default). Values that matter: `config.httpAddr`, `config.providerTimeoutDelay`, `database.url` (or `existingSecret`; `DATABASE_URL` always comes from a Secret), `otel.enabled` and `environment`. Linted and rendered in CI by the `helm-lint` (`ct lint`) and `chart-tests` jobs.
+`charts/payment-provider-simulator` deploys `cmd/api` (Deployment, Service, ConfigMap, optional Secret; Ingress/HPA off by default) and, with `mcp.enabled` (off by default), `cmd/mcp` (Deployment, Service and, with `mcp.route.enabled`, an HTTPRoute on the Agent Router, not Kong). Values that matter: `config.httpAddr`, `config.providerTimeoutDelay`, `database.url` (or `existingSecret`; `DATABASE_URL` always comes from a Secret), `otel.enabled` and `environment`. Linted and rendered in CI by the `helm-lint` (`ct lint`) and `chart-tests` jobs.
 
 ## Local development / quality gate
 
@@ -136,14 +151,14 @@ A string that is not a token is `422`; a 13 to 19 digit string is refused as a c
 - **Unit**: `make test` — domain, use cases, handlers, adapters.
 - **BDD**: `make bdd` — godog scenarios in `features/` (`tokens_and_authorizations.feature`, `holds.feature`, `expiry.feature`).
 - **Integration**: `make integration` — testcontainers Postgres.
-- **Mutation**: `make mutation` (blocking subset) / `make mutation-full` — gremlins, config in `.gremlins.yaml`.
+- **Mutation**: `make mutation` (gremlins once per class-A package of `MUTATION_FAST_PKGS`, today `providerauth`; the blocking CI job `mutation-fast`) / `make mutation-full` (`./internal/domain`) — config in `.gremlins.yaml`, numbers in `MUTATION.md`.
 - **Architecture fitness**: `make arch-test` — `internal/architecture/`.
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `test`, `bdd`, `integration`, `mutation-fast`, `api-lint`, `vuln`, `helm-lint`, `chart-tests` and `arch-test` on every push and PR; the exhaustive `mutation` job runs on schedule; `docker-publish` pushes the image and `release` tags and publishes the chart.
+CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `file-length`, `test`, `bdd`, `integration`, `mutation-fast`, `api-lint`, `vuln`, `docs-api-drift`, `helm-lint`, `chart-tests` and `arch-test` on every push and PR, and `trivy-scan` on PRs; the exhaustive `mutation` and the `drift` jobs run on the weekly schedule; `docker-publish` pushes the image and `release` tags and publishes the chart. `docs.yml` builds the docs site on PRs and deploys it from `main`.
 
 ## Architecture Decision Records
 
-[docs/adr/](docs/adr/) — 3 ADRs: 0001 bounded context, 0002 assumptions (incl. the contract and the no-events decision), 0003 fleet observability standard. `docs/before-first-release.md` is the packaging checklist.
+[docs/adr/](docs/adr/) — 4 ADRs: 0001 bounded context, 0002 assumptions (incl. the contract and the no-events decision), 0003 fleet observability standard, 0004 fleet REST API guideline. [Before the first release](docs/docs/operations/before-first-release.md) is the packaging checklist.
 
 ## License
 

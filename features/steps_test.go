@@ -25,6 +25,7 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^I authorize (\d+) EUR with the token "([^"]*)"$`, func(n int, tok string) error { return w.authorize(n, tok, "") })
 	registerAssertions(sc, func() *world { return w })
 	registerHoldSteps(sc, func() *world { return w })
+	registerDelegatedSteps(sc, func() *world { return w })
 }
 
 func (w *world) issue(scenario string) error {

@@ -27,7 +27,12 @@ unleash:
     # differs. See HARNESS.md's mutation-testing section for the
     # tagless-switch-under-reports pitfall before assuming a low number
     # means missing tests.
-    # Measured over every internal/domain/<pkg> (make mutation-full): 52 killed, 0 lived,
-    # 9 not covered (duration constants and rune-range arithmetic): efficacy 100%, mutator coverage 85.25%.
-    efficacy: "95"
-    mutant-coverage: "80"
+    # Plain numbers on purpose: gremlins reads a QUOTED threshold as 0, so the gate never
+    # fails (these were "95"/"80" until wave 2; same values, now live).
+    # PR gate (make mutation / CI mutation-fast, every class-A package one by one):
+    #   internal/domain/providerauth 37 killed, 0 lived, 0 not covered: 100% / 100%.
+    # Weekly (make mutation-full, ./internal/domain): 90 killed, 0 lived, 21 not covered
+    # (const declarations and tagless-switch cases in providertoken, a coverage-profile
+    # artefact, see MUTATION.md), 1 timed out: efficacy 100%, mutator coverage 81.08%.
+    efficacy: 95
+    mutant-coverage: 80
