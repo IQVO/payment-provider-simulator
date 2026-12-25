@@ -86,6 +86,11 @@ const sidebars: SidebarsConfig = {
           label: '0007 Delegated test tokens with limits, and two more scenarios',
           href: '/docs/adr/0007-delegated-test-tokens-and-two-more-scenarios',
         },
+        {
+          type: 'link',
+          label: '0008 Fleet observability standard v2',
+          href: '/docs/adr/0008-fleet-observability-standard-v2',
+        },
       ],
     },
   ],

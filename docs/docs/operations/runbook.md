@@ -124,8 +124,10 @@ shutdown.
 Logs are stdout JSON (level from `LOG_LEVEL`, `trace_id`/`span_id` stamped by the
 slog bridge, [ADR 0003](/docs/adr/0003-fleet-observability-standard)); traces and
 the `http.server.request.duration` histogram go to the OTLP collector named by
-`OTEL_EXPORTER_OTLP_ENDPOINT`. Export never blocks: without a collector the
-service still serves.
+`OTEL_EXPORTER_OTLP_ENDPOINT`, with active requests, MCP tool spans, Postgres
+query spans and `pgxpool.*` statistics; `/healthz` and `/readyz` are left out
+([ADR 0008](/docs/adr/0008-fleet-observability-standard-v2)). Export never
+blocks: without a collector the service still serves.
 
 `warehouse-infra` owns the dashboard and the alerts (Grafana, backed by
 Prometheus and Loki):
