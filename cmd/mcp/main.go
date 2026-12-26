@@ -45,6 +45,7 @@ import (
 	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/clock"
 	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/postgres"
 	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/telemetry"
+	"github.com/IQVO/payment-provider-simulator/internal/application/errdesc"
 	"github.com/IQVO/payment-provider-simulator/internal/application/usecases"
 	"github.com/IQVO/payment-provider-simulator/internal/bootretry"
 )
@@ -58,7 +59,7 @@ var errNoDatabase = errors.New("DATABASE_URL is required: this service runs on r
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("mcp server exited with error", "error", err)
+		slog.Error("mcp server exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
