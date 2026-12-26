@@ -34,6 +34,7 @@ import (
 	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/clock"
 	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/ids"
 	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/postgres"
+	"github.com/IQVO/payment-provider-simulator/internal/application/errdesc"
 	"github.com/IQVO/payment-provider-simulator/internal/application/usecases"
 	"github.com/IQVO/payment-provider-simulator/internal/bootretry"
 )
@@ -47,7 +48,7 @@ const DefaultShutdownDrainDelay = 5 * time.Second
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
