@@ -25,3 +25,4 @@ No Kafka spans (the simulator publishes and consumes nothing) and no business co
 ## Consequences
 
 Query spans appear only under a parent span: the background idempotency purge produces none.
+- Postgres error text never reaches a query span: `outbound/pgtrace` keeps only the severity and SQLSTATE.

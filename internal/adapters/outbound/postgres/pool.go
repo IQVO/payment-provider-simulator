@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/attribute"
+
+	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/pgtrace"
 )
 
 // MaxConns is this adapter's per-process connection ceiling.
@@ -31,7 +33,7 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		_, err := conn.Exec(ctx, "SET statement_timeout = '"+StatementTimeout+"'")
 		return err
 	}
-	config.ConnConfig.Tracer = otelpgx.NewTracer()
+	config.ConnConfig.Tracer = pgtrace.New()
 	return newInstrumentedPool(ctx, config)
 }
 
@@ -54,7 +56,7 @@ func NewReadOnlyPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, er
 		_, err := conn.Exec(ctx, "SET statement_timeout = '"+StatementTimeout+"'")
 		return err
 	}
-	config.ConnConfig.Tracer = otelpgx.NewTracer()
+	config.ConnConfig.Tracer = pgtrace.New()
 	// Both pools of cmd/mcp dial the same database: the default pool name
 	// (host:port/database) would merge their statistics.
 	return newInstrumentedPool(ctx, config, otelpgx.WithStatsAttributes(attribute.String("db.client.connection.pool.name", "read-only")))
