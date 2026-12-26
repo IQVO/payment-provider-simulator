@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/IQVO/payment-provider-simulator/internal/application/errdesc"
 	"github.com/IQVO/payment-provider-simulator/internal/application/idempotency"
 	"github.com/IQVO/payment-provider-simulator/internal/application/ports"
 )
@@ -38,7 +39,7 @@ func purgeIdempotencyRecords(ctx context.Context, store ports.IdempotencyStore, 
 		n, err := store.PurgeExpired(ctx, batch)
 		if err != nil {
 			if ctx.Err() == nil {
-				logger.ErrorContext(ctx, "idempotency purge failed; the next tick retries", "error", err, "purged", total)
+				logger.ErrorContext(ctx, "idempotency purge failed; the next tick retries", "error", errdesc.Safe(err), "purged", total)
 			}
 			return total
 		}

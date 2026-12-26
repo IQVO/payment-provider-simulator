@@ -5,9 +5,14 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/attribute"
+
+	"github.com/IQVO/payment-provider-simulator/internal/adapters/outbound/pgtrace"
 )
 
 // MaxConns is this adapter's per-process connection ceiling.
@@ -28,7 +33,8 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		_, err := conn.Exec(ctx, "SET statement_timeout = '"+StatementTimeout+"'")
 		return err
 	}
-	return pgxpool.NewWithConfig(ctx, config)
+	config.ConnConfig.Tracer = pgtrace.New()
+	return newInstrumentedPool(ctx, config)
 }
 
 // ReadOnlyMaxConns is the connection ceiling of the read-only pool: the MCP
@@ -50,5 +56,22 @@ func NewReadOnlyPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, er
 		_, err := conn.Exec(ctx, "SET statement_timeout = '"+StatementTimeout+"'")
 		return err
 	}
-	return pgxpool.NewWithConfig(ctx, config)
+	config.ConnConfig.Tracer = pgtrace.New()
+	// Both pools of cmd/mcp dial the same database: the default pool name
+	// (host:port/database) would merge their statistics.
+	return newInstrumentedPool(ctx, config, otelpgx.WithStatsAttributes(attribute.String("db.client.connection.pool.name", "read-only")))
+}
+
+// newInstrumentedPool opens the pool and registers its statistics gauges. The
+// tracer set by the callers records statement text only, never bound values.
+func newInstrumentedPool(ctx context.Context, config *pgxpool.Config, opts ...otelpgx.StatsOption) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	if err := otelpgx.RecordStats(pool, opts...); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("postgres: record pool stats: %w", err)
+	}
+	return pool, nil
 }
