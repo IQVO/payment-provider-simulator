@@ -46,7 +46,7 @@ internal/
   adapters/
     inbound/http/            chi handlers, problem+json mapping, idempotency middleware,
                              the OTel request-duration middleware
-    inbound/requestlog/      the request log line
+    httpobs/      the request log line
     outbound/postgres/       pgxpool repos, embedded golang-migrate
     outbound/telemetry/      OTel wiring (traces, metrics, the slog bridge)
     outbound/clock/ ids/     wall clock, id source
@@ -99,7 +99,7 @@ DATABASE_URL="postgres://user:pass@localhost:5432/payment_provider?sslmode=disab
 
 ## Observability
 
-[ADR 0003](docs/adr/0003-fleet-observability-standard.md) adopted the fleet standard: OTLP traces and metrics (`OTEL_SERVICE_NAME` `payment-provider-simulator`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `SERVICE_VERSION`, `ENVIRONMENT`, `LOG_LEVEL`); the `http.server.request.duration` histogram comes from the chi middleware; JSON logs on stdout are bridged to the trace context (`trace_id`/`span_id`) by the `slogotel` bridge. Export never blocks: without a Collector telemetry is dropped and the service still starts, serves and shuts down normally. The Helm chart's `otel.*` values render the env.
+[ADR 0003](docs/adr/0003-fleet-observability-standard.md) adopted the fleet standard: OTLP traces and metrics (`OTEL_SERVICE_NAME` `payment-provider-simulator`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `SERVICE_VERSION`, `ENVIRONMENT`, `LOG_LEVEL`); the `http.server.request.duration` histogram comes from the chi middleware; JSON logs on stdout are bridged to the trace context (`trace_id`/`span_id`) by the `slogotel` bridge. Export never blocks: without a Collector telemetry is dropped and the service still starts, serves and shuts down normally. The Helm chart's `otel.*` values render the env. [ADR 0008](docs/adr/0008-fleet-observability-standard-v2.md) adds the active-request metric, Postgres query spans and pool statistics, one span per MCP tool call, and leaves `/healthz` and `/readyz` out of all telemetry.
 
 ## API
 
